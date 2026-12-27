@@ -8,13 +8,13 @@ const ARQUIVOS = [
   'app/tokens.css', 'app/app.css', 'app/tema.js', 'app/main.js', 'app/base.js', 'app/folha.js', 'app/estado.js',
   'app/faixa.js', 'app/arquivos.js', 'app/edicao.js', 'app/cotas.js',
   'app/telas/comum.js', 'app/telas/inicio.js', 'app/telas/medir.js', 'app/telas/ambiente.js', 'app/telas/planta.js',
-  'app/telas/medidas.js', 'app/telas/materiais.js',
+  'app/telas/medidas.js', 'app/telas/materiais.js', 'app/telas/foto.js',
   'app/camera/medicao.js', 'app/camera/cena.js', 'app/camera/gl.js', 'app/camera/ar.js', 'app/camera/mira.js',
   'app/fontes/barlow-400.woff2', 'app/fontes/barlow-500.woff2', 'app/fontes/barlow-600.woff2',
   'app/fontes/barlow-semi-condensed-600.woff2', 'app/fontes/LICENCA-OFL.txt',
   'app/icones/icone.svg', 'app/icones/icone-192.png', 'app/icones/icone-512.png',
   'nucleo/erros.js', 'nucleo/geometria.js', 'nucleo/mira.js', 'nucleo/ar.js', 'nucleo/moveis.js', 'nucleo/modelo.js',
-  'nucleo/materiais.js', 'nucleo/dados.js', 'nucleo/exportar.js',
+  'nucleo/materiais.js', 'nucleo/dados.js', 'nucleo/exportar.js', 'nucleo/foto.js',
 ];
 const endereco = (a) => new URL(a, self.registration.scope).href;
 const donos = new Map(); // página aberta -> cache que ela usa

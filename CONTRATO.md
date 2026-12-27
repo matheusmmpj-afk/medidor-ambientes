@@ -22,7 +22,8 @@ Os dados ficam só no aparelho (IndexedDB). As imagens da câmera nunca são gra
 ```js
 Ambiente = {
   id, projetoId, nome, criadoEm, alteradoEm,        // datas ISO
-  metodo: 'mira' | 'ar' | 'manual',
+  metodo: 'mira' | 'ar' | 'manual' | 'foto',
+  margem: 0.04 | null,                               // só na foto: erro típico do pior lado, em metros
   tipo: 'comodo' | 'area' | 'parede',                // 'comodo' se faltar; na parede os cantos são a vista de frente (y = altura)
   cantos: [{ x, y }],                                // na ordem, sem repetir o primeiro
   peDireito: number | null,
@@ -58,6 +59,13 @@ resumo(ambiente)  // { areaPiso, perimetro, areaParedeBruta, areaAberturas, area
 // nucleo/moveis.js
 cantosDoMovel(movel)                                  // 4 cantos {x,y}, sentido anti-horário
 verificarMoveis(ambiente)                             // [{ id, dentro, colideCom: [ids] }]; encostar (até 1 mm) não é colisão
+
+// nucleo/foto.js — pontos em pixels, y para baixo
+criarRegua(cantos, largura, altura, imprecisao, imagem) // uma das medidas pode ser null: sai da perspectiva
+//   -> { referencia, largura, altura, ponto(p), distancia(a, b) -> { valor, erro } | null }
+//   imagem: { largura, altura, focal35 }, só exigida quando falta uma medida
+contornoDaFoto(regua, pontos)   // { cantos, margem }
+lerFocal35(buffer)              // lente do EXIF em mm, ou null
 
 // nucleo/ar.js — coordenadas do WebXR, y para cima
 raioNoPlano(origem, direcao, alturaDoPiso, opcoes)    // {x,y,z} ou null; opcoes: { distanciaMaxima: 10 m, descidaMinima: 8° em rad }

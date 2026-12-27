@@ -6,7 +6,7 @@ import { validarMoveis } from './moveis.js';
 
 export const FORMATO_COPIA = 'medidor-ambientes';
 export const VERSAO_COPIA = 1;
-const METODOS = ['mira', 'ar', 'manual'];
+const METODOS = ['mira', 'ar', 'manual', 'foto'];
 const TIPOS = ['comodo', 'area', 'parede'];
 const OBSERVACAO_MAXIMA = 5000;
 
@@ -108,6 +108,7 @@ export function limparAmbiente(a, agora) {
       .map((m) => ({ ...m, nome: validarNome(m.nome, 'móvel') })),
     trena: validarTrena(a.trena, a.calibrado === true, cantos),
     fecho: a.fecho == null ? null : exigirNaoNegativo(a.fecho, 'Erro de fechamento'),
+    margem: a.margem == null ? null : exigirNaoNegativo(a.margem, 'Margem da foto'),
   };
 }
 

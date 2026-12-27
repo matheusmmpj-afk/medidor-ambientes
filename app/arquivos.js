@@ -9,7 +9,7 @@ import { faixaDaArea } from './faixa.js';
 import { parametros } from './telas/materiais.js';
 
 export const AVISO_ESTIMATIVA = 'Medidas estimadas, sem conferência com trena';
-const METODO = { ar: 'Medido por realidade aumentada', mira: 'Medido pela mira', manual: 'Medidas digitadas' };
+const METODO = { ar: 'Medido por realidade aumentada', mira: 'Medido pela mira', manual: 'Medidas digitadas', foto: 'Medido numa foto' };
 
 const nomeDeArquivo = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w-]+/g, '-')
   .replace(/^-+|-+$/g, '').toLowerCase().slice(0, 60) || 'ambiente';

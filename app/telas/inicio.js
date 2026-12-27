@@ -7,6 +7,7 @@ import { carregar, dados, doProjeto, estado, gravarAgora } from '../estado.js';
 import { abrirFolha, botaoFechar, confirmar } from '../folha.js';
 import { botaoIcone, folhaNome, topo } from './comum.js';
 import { metodoPreferido } from './medir.js';
+import { novaFoto } from './foto.js';
 
 const redesenhar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
@@ -19,8 +20,9 @@ export function inicio() {
         s('svg.g', { viewBox: '0 0 200 150', 'aria-hidden': 'true' },
           s('path.traco', { d: 'M20 20h160v70h-70v45H20z' }), s('circle.ponto', { cx: 20, cy: 20, r: 8 })),
         h('h2.titulo', null, 'Meça o primeiro ambiente'),
-        h('p', null, 'Um cômodo, uma garagem ou só uma parede para o armário. Toque nos cantos pela câmera e o app calcula medidas e material.')),
-      h('div.pe.col', null, h('button.b', { onclick: () => medirEm(null) }, 'Medir com a câmera'),
+        h('p', null, 'Um cômodo, uma garagem ou só uma parede para o armário. Tire uma foto, toque nos cantos e o app calcula medidas e material. Basta saber uma medida.')),
+      h('div.pe.col', null, h('button.b', { onclick: () => fotoEm(null) }, 'Medir por foto'),
+        h('button.b.dois', { onclick: () => medirEm(null) }, 'Medir com a câmera'),
         h('a.b.txt', { href: '#/manual' }, 'Digitar as medidas')));
   }
   const varios = estado.projetos.length > 1;
@@ -31,7 +33,8 @@ export function inicio() {
       h('p.apoio.curto', null, 'Todos na mesma escala. Toque para abrir.')),
     h('div.pe.col', null,
       varios && h('p.apoio.centro', null, 'Vai para ', h('b', null, destino.projeto.nome)),
-      h('button.b', { onclick: () => medirEm(destino.projeto.id) }, ic('mais'), 'Medir ambiente')));
+      h('button.b', { onclick: () => fotoEm(destino.projeto.id) }, 'Medir por foto'),
+      h('button.b.dois', { onclick: () => medirEm(destino.projeto.id) }, ic('mais'), 'Medir ambiente')));
   el.aoMostrar = () => desenharPranchas(el);
   return el;
 }
@@ -40,6 +43,11 @@ function medirEm(projetoId) {
   if (projetoId) prefs.gravar('projeto', projetoId);
   metodoPreferido();
   location.hash = '#/medir';
+}
+
+function fotoEm(projetoId) {
+  if (projetoId) prefs.gravar('projeto', projetoId);
+  novaFoto();
 }
 
 function retomar() {
@@ -156,6 +164,7 @@ function folhaProjeto({ projeto, ambientes }) {
   abrirFolha((fechar) => [
     h('h2', null, projeto.nome),
     h('div', null,
+      opcao('mais', 'Medir por foto aqui', '', () => { fechar(); fotoEm(projeto.id); }),
       opcao('mais', 'Medir ambiente aqui', '', () => { fechar(); medirEm(projeto.id); }),
       opcao('editar', 'Renomear', '', () => folhaNome({
         titulo: 'Renomear projeto',

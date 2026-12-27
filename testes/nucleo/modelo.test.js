@@ -14,7 +14,7 @@ const mesa = { id: 'm1', nome: 'Mesa', x: 1, y: 1, largura: 1, profundidade: 0.6
 const com = (mais) => () => limparAmbiente({ ...antigo, ...mais }, data);
 
 test('ambiente antigo continua válido e ganha os campos novos vazios', () => {
-  assert.deepEqual(limparAmbiente(antigo), { ...antigo, tipo: 'comodo', observacao: '', moveis: [], trena: null, fecho: null });
+  assert.deepEqual(limparAmbiente(antigo), { ...antigo, tipo: 'comodo', observacao: '', moveis: [], trena: null, fecho: null, margem: null });
 });
 
 test('trena e fecho: valores, limites e coerência com calibrado', () => {

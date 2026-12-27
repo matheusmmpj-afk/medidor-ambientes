@@ -107,6 +107,7 @@ function folhaMetodo() {
     h('div', null,
       op('cubo', 'Realidade aumentada', 'Ande pelo cômodo e marque cada canto de perto.', usar('ar', fechar)),
       op('alvo', 'Mira', 'Fique parado e aponte para os cantos. Para quando a realidade aumentada não acha o piso.', usar('mira', fechar)),
+      op('planta', 'Foto', 'Tire uma foto e toque nos cantos. Basta saber uma medida.', () => { fechar(); location.hash = '#/foto'; }),
       op('trena', 'Digitar', 'Você já tem as medidas da trena.', () => { fechar(); location.hash = '#/manual'; })),
     botaoFechar(fechar),
   ]);
@@ -148,11 +149,11 @@ async function abrirCamera(modo, altura, rascunho, botao) {
 
 // ---------- gravação ----------
 /** Grava o ambiente novo e abre a planta. Se o banco falhar, a planta abre do mesmo jeito, com aviso. */
-export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cantos, peDireito, fecho = null, calibrado = false }) {
+export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cantos, peDireito, fecho = null, calibrado = false, margem = null }) {
   const agora = new Date().toISOString();
   const novo = {
     id: novoId(), projetoId: null, nome: 'Ambiente', criadoEm: agora, alteradoEm: agora, metodo: como, tipo: qual, cantos, peDireito,
-    aberturas: [], calibrado, trena: null, fecho, observacao: '', moveis: [],
+    aberturas: [], calibrado, trena: null, fecho, margem, observacao: '', moveis: [],
   };
   const nomear = (lista) => {
     const usados = new Set(lista.map((a) => a.nome));

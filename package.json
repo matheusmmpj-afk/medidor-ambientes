@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test 'testes/nucleo/*.test.js'",
-    "test:e2e": "node testes/e2e/telas.e2e.js && node testes/e2e/medir.e2e.js"
+    "test:e2e": "node testes/e2e/telas.e2e.js && node testes/e2e/medir.e2e.js && node testes/e2e/foto.e2e.js"
   }
 }

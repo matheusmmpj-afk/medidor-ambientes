@@ -4,7 +4,7 @@ import { areaComSinal, distanciaAoSegmento, extensao, paredes, resumo, validarAb
 import { cantosDoMovel, validarMoveis } from './moveis.js';
 
 const TIPOS = { comodo: 'Cômodo', area: 'Área de piso', parede: 'Parede' };
-const METODOS = { mira: 'Mira', ar: 'Realidade aumentada', manual: 'Manual' };
+const METODOS = { mira: 'Mira', ar: 'Realidade aumentada', manual: 'Manual', foto: 'Foto' };
 
 /** 2 casas e vírgula decimal. Desconhecido (null) vira vazio, nunca zero. */
 const decimal = (v) => (v == null ? '' : v.toFixed(2).replace('.', ','));

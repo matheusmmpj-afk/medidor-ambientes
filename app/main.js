@@ -4,6 +4,7 @@ import { carregar, gravarAgora } from './estado.js';
 import { fecharFolha } from './folha.js';
 import { inicio } from './telas/inicio.js';
 import { cameraAberta, conferirAR, estadoDe, interrompida, largarCamera, manual, preparo } from './telas/medir.js';
+import { foto } from './telas/foto.js';
 import { telaAmbiente } from './telas/ambiente.js';
 
 const app = $('#app');
@@ -17,6 +18,7 @@ function montar(rota) {
     case 'medir': return preparo();
     case 'camera': return h('section.tela'); // a câmera cobre a tela; isto só fica atrás
     case 'manual': return manual();
+    case 'foto': return foto();
     case 'interrompida': return interrompida();
     case 'aviso': return estadoDe(b);
     case 'a': return telaAmbiente(b, c);

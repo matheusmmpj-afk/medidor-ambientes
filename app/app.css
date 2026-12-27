@@ -156,6 +156,19 @@ a.b{text-decoration:none}
 .compacto .link{margin-bottom:0;font-size:.9375rem}
 .compacto .aviso{padding:6px var(--e3)}
 
+/* medir por foto */
+.guia{padding:0 var(--margem) var(--e2);min-height:72px}
+.guia b,.guia span{display:block}
+.guia span{font:var(--t-apoio)}
+.palco{flex:1;min-height:0;position:relative;overflow:hidden;background:#0c0e10}
+#tela-foto{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
+#tela-foto:focus-visible{outline:3px solid var(--acao);outline-offset:-3px}
+.leitura:empty{display:none}
+.par.dupla{display:flex}
+.dupla .b{flex:1}
+.dupla .b[aria-disabled=true]{background:var(--linha);border-color:var(--linha);color:var(--tinta)}
+.formas+.formas{margin-top:var(--e4)}
+
 /* planta */
 #desenho{flex:1;min-height:0;position:relative;background:var(--superficie);border-block:1px solid var(--linha)}
 #desenho svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}

@@ -12,6 +12,8 @@ As medidas ficam só no aparelho. Nenhuma imagem da câmera é gravada ou enviad
 
 Mede cômodo, área de piso (garagem, quintal) ou uma parede só, para ver se o armário cabe.
 
+Por foto: marque os 4 cantos da parede e informe um lado; o outro sai da perspectiva. A foto não é gravada nem enviada.
+
 As medidas pela câmera são estimativas, ainda sem validação com trena. Para móvel planejado e esquadria, use trena.
 
 ## Código

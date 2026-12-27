@@ -9,7 +9,8 @@ const SOBRA_CALIBRADA = 0.5;
 
 /** Fração de erro no comprimento, ou null quando as medidas foram digitadas. */
 export function erroRelativo(amb) {
-  const base = POR_PAREDE[amb.metodo];
+  // Na foto a margem sai da própria conta: tamanho da referência, distância e ângulo.
+  const base = amb.metodo === 'foto' ? amb.margem ?? 0.1 : POR_PAREDE[amb.metodo];
   if (!base) return null;
   const lado = perimetro(amb.cantos) / amb.cantos.length;
   const erro = Math.max(base * (amb.calibrado ? SOBRA_CALIBRADA : 1), amb.fecho ?? 0);
