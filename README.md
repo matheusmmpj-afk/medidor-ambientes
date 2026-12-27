@@ -12,7 +12,9 @@ As medidas ficam só no aparelho. Nenhuma imagem da câmera é gravada ou enviad
 
 Mede cômodo, área de piso (garagem, quintal) ou uma parede só, para ver se o armário cabe.
 
-Piso por foto: marque o que já sabe (altura do muro, largura do portão) e contorne só as áreas que quer medir.
+Medir por foto: o app reconhece piso, paredes, portão e vãos e põe as medidas em cima deles. Toque numa que você sabe, digite o valor, e as outras medidas e as áreas aparecem. O reconhecimento roda no celular (66 MB, baixados na primeira vez); licenças em `ia/LEIA-ME.txt`.
+
+Piso por foto, à mão: marque o que já sabe (altura do muro, largura do portão) e contorne só as áreas que quer medir.
 
 Parede por foto: marque os 4 cantos da parede e informe um lado; o outro sai da perspectiva. A foto não é gravada nem enviada.
 

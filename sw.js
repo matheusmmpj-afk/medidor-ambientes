@@ -8,14 +8,18 @@ const ARQUIVOS = [
   'app/tokens.css', 'app/app.css', 'app/tema.js', 'app/main.js', 'app/base.js', 'app/folha.js', 'app/estado.js',
   'app/faixa.js', 'app/arquivos.js', 'app/edicao.js', 'app/cotas.js',
   'app/telas/comum.js', 'app/telas/inicio.js', 'app/telas/medir.js', 'app/telas/ambiente.js', 'app/telas/planta.js',
-  'app/telas/medidas.js', 'app/telas/materiais.js', 'app/telas/foto.js', 'app/telas/piso.js', 'app/quadro.js',
+  'app/telas/medidas.js', 'app/telas/materiais.js', 'app/telas/foto.js', 'app/telas/piso.js', 'app/telas/auto.js', 'app/quadro.js',
+  'app/ia/leitor.js', 'app/ia/redes.js', 'ia/ort.js',
   'app/camera/medicao.js', 'app/camera/cena.js', 'app/camera/gl.js', 'app/camera/ar.js', 'app/camera/mira.js',
   'app/fontes/barlow-400.woff2', 'app/fontes/barlow-500.woff2', 'app/fontes/barlow-600.woff2',
   'app/fontes/barlow-semi-condensed-600.woff2', 'app/fontes/LICENCA-OFL.txt',
   'app/icones/icone.svg', 'app/icones/icone-192.png', 'app/icones/icone-512.png',
   'nucleo/erros.js', 'nucleo/geometria.js', 'nucleo/mira.js', 'nucleo/ar.js', 'nucleo/moveis.js', 'nucleo/modelo.js',
   'nucleo/materiais.js', 'nucleo/dados.js', 'nucleo/exportar.js', 'nucleo/foto.js', 'nucleo/vista.js',
-];
+  'nucleo/contorno.js', 'nucleo/cenario.js',
+]; // as redes de ia/ são grandes: app/ia/leitor.js baixa e guarda só para quem usa a foto
+// Com a página isolada o navegador deixa o reconhecimento de fotos usar vários núcleos do processador.
+const ISOLAR = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' };
 const endereco = (a) => new URL(a, self.registration.scope).href;
 const donos = new Map(); // página aberta -> cache que ela usa
 
@@ -32,7 +36,7 @@ async function baixarTudo() {
     if (!r.ok || r.redirected) throw new Error(`${a}: ${r.status}`);
     // Sem isto o navegador reaproveita da memória, por 10 minutos, o arquivo da versão anterior e
     // nem pergunta a este service worker.
-    const cabecalhos = new Headers({ 'content-type': r.headers.get('content-type') ?? '', 'cache-control': 'no-cache' });
+    const cabecalhos = new Headers({ 'content-type': r.headers.get('content-type') ?? '', 'cache-control': 'no-cache', ...ISOLAR });
     return [endereco(a), new Response(await r.arrayBuffer(), { headers: cabecalhos })];
   }));
 }
@@ -77,7 +81,7 @@ function conferir() {
 
 /** Apaga caches antigos do Medidor que nenhuma página aberta está usando. */
 async function limpar() {
-  const abertas = new Set((await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).map((c) => c.id));
+  const abertas = new Set((await self.clients.matchAll({ type: 'all', includeUncontrolled: true })).map((c) => c.id));
   for (const id of donos.keys()) if (!abertas.has(id)) donos.delete(id);
   const [atual] = await cachesProntos();
   if (!atual) return;
@@ -113,6 +117,7 @@ self.addEventListener('fetch', (e) => {
   }
   e.respondWith((async () => {
     const nome = donos.get(e.clientId) ?? (await cachesProntos())[0];
+    if (nome && r.destination === 'worker' && e.resultingClientId) donos.set(e.resultingClientId, nome); // mesma versão da página
     const guardado = nome && await (await caches.open(nome)).match(r.url, { ignoreSearch: true });
     return guardado || fetch(r);
   })());

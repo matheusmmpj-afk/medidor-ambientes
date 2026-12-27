@@ -9,9 +9,10 @@ const ESCURO = '#0c0e10';
 
 /**
  * `pontos()`: os que podem ser arrastados. `criar(p, raio)`: põe um ponto novo e o devolve, ou null.
+ * `tocar(p, raio)`: no lugar de criar, avisa onde foi o toque; segurar não faz nada.
  * `tirar(p)`: desfaz um ponto recém-criado. `aoMudar(arrastando)`. `pintar(d)`: desenha sobre a foto.
  */
-export function quadro(img, { pontos, criar, tirar, aoMudar, pintar }) {
+export function quadro(img, { pontos, criar, tirar, aoMudar, pintar, tocar = null }) {
   const tela = h('canvas', { id: 'tela-foto', tabindex: '0', role: 'application', 'aria-label': 'Foto. Toque para marcar; setas movem o último ponto' });
   const palco = h('div.palco', null, tela);
   const g = tela.getContext('2d');
@@ -48,17 +49,18 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar }) {
   // ---------- desenho ----------
   function risco(cor, larg) { g.strokeStyle = ESCURO; g.lineWidth = larg + 3; g.stroke(); g.strokeStyle = cor; g.lineWidth = larg; g.stroke(); }
   let ocupados = []; // placas já desenhadas: a que cairia em cima de outra fica de fora
-  function placa(x0, y0, linhas) {
+  function placa(x0, y0, linhas, fundo) {
     g.font = '600 15px Barlow, sans-serif';
     const larg = Math.max(...linhas.map((s) => g.measureText(s).width)) + 12;
     const alt = linhas.length * 18 + 6;
     const x = Math.max(larg / 2 + 2, Math.min(palco.clientWidth - larg / 2 - 2, x0));
     const y = Math.max(alt / 2 + 2, Math.min(palco.clientHeight - alt / 2 - 2, y0));
-    if (ocupados.some((o) => Math.abs(o.x - x) < (o.larg + larg) / 2 + 2 && Math.abs(o.y - y) < (o.alt + alt) / 2 + 2)) return;
+    if (ocupados.some((o) => Math.abs(o.x - x) < (o.larg + larg) / 2 + 2 && Math.abs(o.y - y) < (o.alt + alt) / 2 + 2)) return false;
     ocupados.push({ x, y, larg, alt });
-    g.fillStyle = ESCURO; g.fillRect(x - larg / 2, y - alt / 2, larg, alt);
-    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = fundo ?? ESCURO; g.fillRect(x - larg / 2, y - alt / 2, larg, alt);
+    g.fillStyle = fundo ? ESCURO : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     linhas.forEach((s, i) => g.fillText(s, x, y - alt / 2 + 13 + i * 18));
+    return true;
   }
   const d = {
     contorno(ps, cor, fecha, { fundo = null, larg = 2.5 } = {}) {
@@ -79,7 +81,8 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar }) {
       const [a, b] = [naTela(p), naTela(q)];
       if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= minimo) placa((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [s]);
     },
-    texto: (p, linhas) => placa(...naTela(p), linhas),
+    /** Devolve false quando não coube: já havia outra placa ali. */
+    texto: (p, linhas, fundo = null) => placa(...naTela(p), linhas, fundo),
   };
   /** Parte da foto ampliada em volta do ponto, longe do dedo. */
   function lupa(p, x) {
@@ -125,6 +128,7 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar }) {
       .filter((o) => o.d < PEGAR).sort((a, b) => a.d - b.d)[0];
     if (perto) { pegar(perto.p, x, y); desenhar(); return; }
     gesto = { tipo: 'espera', x, y };
+    if (tocar) return;
     gesto.relogio = setTimeout(() => {
       const p = novo(x, y);
       if (!p) return;
@@ -171,7 +175,7 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar }) {
     clearTimeout(f?.relogio);
     if (dedos.size) { gesto = { tipo: 'pinca' }; return; }
     gesto = null;
-    if (!cancelado && f?.tipo === 'espera') novo(f.x, f.y);
+    if (!cancelado && f?.tipo === 'espera') { if (tocar) { tocar(naFoto(f.x, f.y), PEGAR / v.k); return; } novo(f.x, f.y); }
     if (f?.tipo === 'espera' || f?.tipo === 'ponto') aoMudar(false); else desenhar();
   };
   tela.addEventListener('pointerup', (e) => soltar(e, false));

@@ -283,3 +283,6 @@ dialog[open]{animation:sobe var(--normal) var(--curva)}
   #impressao td{text-align:right;font-weight:600}
   #impressao .obs{white-space:pre-wrap;overflow-wrap:anywhere}
 }
+.guia progress{display:block;width:100%;height:8px;margin-top:var(--e2);accent-color:var(--acao)}
+.guia progress[hidden]{display:none}
+.outros summary{min-height:44px;display:flex;align-items:center;font:var(--t-rotulo);color:var(--acao);cursor:pointer}

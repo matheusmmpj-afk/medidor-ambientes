@@ -7,6 +7,8 @@ const esc = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const vet = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const mais = (a, b, k = 1) => a.map((v, i) => v + k * b[i]);
 const tam = (a) => Math.hypot(...a);
+/** Erro típico da posição da câmera lida da própria foto: radianos e parte do foco. */
+const VISTO = { angulo: 0.03, foco: 0.06 };
 const RUIM = 1e4; // resíduo de quem cai além do horizonte
 // O que se sabe antes de qualquer medida. Bem frouxo: só pesa quando faltam medidas.
 const ANTES = { inclinacao: [0.6, 0.8], giro: [0, 0.8], altura: [Math.log(1.6), 1.5] };
@@ -38,15 +40,36 @@ function alturaEmPe(v, pe, alto) {
   const n = vet(r, v.cima);
   return esc(vet(P, r), n) / esc(n, n);
 }
+/**
+ * Ponto da foto numa parede: `base` são dois pontos dela rentes ao piso. Devolve metros ao longo da
+ * parede (x) e acima do piso (y), ou null se o ponto não bate nela.
+ */
+function naParede(v, base, p) {
+  const [A, B] = [v.piso(base.a), v.piso(base.b)];
+  if (!A || !B) return null;
+  const u = mais(B, A, -1).map((k, _, t) => k / tam(t));
+  const n = vet(u, v.cima);
+  const r = v.raio(p);
+  const k = esc(A, n) / esc(r, n);
+  if (!(k > 0) || Math.abs(esc(r, n)) < 0.02 * tam(r)) return null;
+  const d = mais(r.map((q) => q * k), A, -1);
+  return { x: esc(d, u), y: esc(d, v.cima) };
+}
+const vao = (v, base, a, b) => { const [P, Q] = [naParede(v, base, a), naParede(v, base, b)]; return P && Q ? Math.hypot(P.x - Q.x, P.y - Q.y) : null; };
 const comprimento = (v, a, b) => { const [P, Q] = [v.piso(a), v.piso(b)]; return P && Q ? tam(mais(P, Q, -1)) : null; };
 
 function residuos(x, dados) {
   const v = abrir(x, dados.centro);
   const r = [
-    (x[0] - ANTES.inclinacao[0]) / ANTES.inclinacao[1], (x[1] - ANTES.giro[0]) / ANTES.giro[1],
+    (x[0] - dados.inclinacao[0]) / dados.inclinacao[1], (x[1] - dados.giro[0]) / dados.giro[1],
     (x[2] - ANTES.altura[0]) / ANTES.altura[1], (x[3] - dados.lnFoco) / dados.folgaFoco,
   ];
-  for (const { tipo, a, b, valor, folga } of dados.medidas) {
+  for (const { tipo, a, b, valor, folga, base } of dados.medidas) {
+    if (tipo === 'parede') {
+      const L = vao(v, base, a, b);
+      r.push(L ? (Math.log(L / valor) * Math.hypot(a.x - b.x, a.y - b.y)) / folga : RUIM);
+      continue;
+    }
     const P = v.piso(a);
     if (tipo === 'altura') {
       const q = P && v.foto(mais(P, v.cima, valor ?? 1));
@@ -126,23 +149,26 @@ function ajustar(x0, dados, voltas) {
 }
 
 /**
- * `medidas`: [{ tipo: 'altura' | 'piso', a, b, valor }]. Na altura, `a` é o pé (no piso) e `b` o alto;
+ * `medidas`: [{ tipo: 'altura' | 'piso' | 'parede', a, b, valor }]. Na altura, `a` é o pé (no piso) e `b` o alto;
  * valor null quer dizer "está em pé, mas não sei quanto mede". No piso, a e b estão os dois no piso.
+ * Na parede, `base` ({ a, b }) são dois pontos da parede rentes ao piso.
  * `retos`: [{ a, b, c }], cantos de 90° no piso, com o vértice em b.
  * `imagem`: { largura, altura, focal35 }. `anterior`: régua de antes, para refazer rápido no arrasto.
+ *
+ * `orientacao`: [inclinação, giro, ln foco em lados da foto], quando a própria foto já disse (cenario.js).
  *
  * Devolve { ponto(p) -> { x, y } em metros ou null, distancia(a, b) -> { valor, erro } | null,
  * area(pontos) -> { valor, erro } | null, medidas: [{ valor, combina }] }.
  */
-export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anterior = null } = {}) {
+export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anterior = null, orientacao = null } = {}) {
   exigirPositivo(imagem?.largura, 'Largura da foto');
   exigirPositivo(imagem?.altura, 'Altura da foto');
   if (!medidas.some((m) => m.valor != null)) throw new ErroDeMedida('Marque pelo menos uma medida que você sabe.');
   const lado = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const lista = medidas.map((m) => {
     for (const p of [m.a, m.b]) { exigirNumero(p?.x, 'Ponto da foto'); exigirNumero(p?.y, 'Ponto da foto'); }
-    if (m.tipo !== 'altura' && m.tipo !== 'piso') throw new ErroDeMedida('Tipo de medida desconhecido.');
-    if (m.valor != null || m.tipo === 'piso') exigirPositivo(m.valor, 'Medida');
+    if (!['altura', 'piso', 'parede'].includes(m.tipo)) throw new ErroDeMedida('Tipo de medida desconhecido.');
+    if (m.valor != null || m.tipo !== 'altura') exigirPositivo(m.valor, 'Medida');
     if (lado(m.a, m.b) < 3 * imprecisao) throw new ErroDeMedida('Os dois pontos da medida estão juntos demais.');
     return { ...m, folga: Math.hypot(1.4 * imprecisao, FROUXO * lado(m.a, m.b)) };
   });
@@ -154,9 +180,16 @@ export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anteri
     medidas: lista,
     retos: retos.map((q) => ({ ...q, folga: Math.hypot(0.015, (2 * imprecisao) / Math.min(lado(q.a, q.b), lado(q.b, q.c))) })),
     lnFoco: foco(imagem.focal35 ?? 19), folgaFoco: sabe ? 0.03 : 0.35,
+    inclinacao: ANTES.inclinacao, giro: ANTES.giro,
   };
+  if (orientacao) {
+    const [inc, giro, ln] = orientacao;
+    Object.assign(dados, { inclinacao: [inc, VISTO.angulo], giro: [giro, VISTO.angulo] });
+    if (!sabe) Object.assign(dados, { lnFoco: ln + Math.log(maior), folgaFoco: VISTO.foco });
+  }
   const partidas = [];
   if (anterior?.x) partidas.push(anterior.x);
+  else if (orientacao) partidas.push([dados.inclinacao[0], dados.giro[0], ANTES.altura[0], dados.lnFoco]);
   else {
     for (const inc of [0.15, 0.5, 0.9, 1.3]) for (const giro of [-0.6, 0, 0.6]) for (const mm of sabe ? [imagem.focal35] : [13, 25]) {
       partidas.push([inc, giro, ANTES.altura[0], foco(mm)]);
@@ -187,7 +220,7 @@ export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anteri
     for (const o of outras) { const w = em(o.x); erro = Math.max(erro, w === null ? valor : Math.abs(w - valor)); }
     return { valor, erro: Number.isFinite(erro) ? erro : valor };
   }
-  const quanto = (v, m) => (m.tipo === 'altura' ? alturaEmPe(v, m.a, m.b) : comprimento(v, m.a, m.b));
+  const quanto = (v, m) => (m.tipo === 'altura' ? alturaEmPe(v, m.a, m.b) : m.tipo === 'parede' ? vao(v, m.base, m.a, m.b) : comprimento(v, m.a, m.b));
   // Uma medida errada pode ser "engolida" entortando a câmera. Refaz sem cada uma: se tirar uma só
   // resolve quase todo o desacordo, e as outras dariam para ela um valor bem diferente, é ela.
   let suspeita = null;
@@ -206,10 +239,9 @@ export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anteri
     const frente = vet(v.cima, direita);
     return (p) => { const P = v.piso(p); return P && { x: esc(P, direita), y: esc(P, frente) }; };
   };
+  const poligono = (q) => (q.includes(null) ? null : Math.abs(q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2);
   const areaEm = (v, ps) => {
-    const q = ps.map(plano(v));
-    if (q.includes(null)) return null;
-    return Math.abs(q.reduce((s, a, i) => { const b = q[(i + 1) % q.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
+    return poligono(ps.map(plano(v)));
   };
   const v0 = abrir(x, dados.centro);
   return {
@@ -217,6 +249,14 @@ export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anteri
     ponto: plano(v0),
     distancia: (a, b) => medir((v, [p, q]) => comprimento(v, p, q), [a, b]),
     area: (pontos) => (pontos.length < 3 ? null : medir(areaEm, pontos)),
+    /** Valor e erro de uma medida qualquer, no formato de `medidas`. */
+    medir: (m) => medir((v, [a, b]) => quanto(v, { ...m, a, b }), [m.a, m.b]),
+    /** A mesma régua, mas sobre uma parede: { ponto, distancia, area }. */
+    parede: (base) => ({
+      ponto: (p) => naParede(v0, base, p),
+      distancia: (a, b) => medir((v, [p, q]) => vao(v, base, p, q), [a, b]),
+      area: (pontos) => (pontos.length < 3 ? null : medir((v, ps) => poligono(ps.map((p) => naParede(v, base, p))), pontos)),
+    }),
     /** Quanto cada medida daria nesta posição, e se ela combina com as outras. */
     medidas: lista.map((m, i) => {
       if (suspeita) return { valor: i === suspeita.i ? suspeita.valor : quanto(v0, m), combina: i !== suspeita.i };

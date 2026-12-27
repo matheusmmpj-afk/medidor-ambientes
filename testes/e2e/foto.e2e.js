@@ -1,5 +1,6 @@
 // Medir por foto, com fotos geradas por uma câmera calculada: o tamanho certo é conhecido.
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { abaDe, abrir, banco, caso, chromium, espera, fim, servir } from './base.js';
 
 const s = await servir();
@@ -37,9 +38,13 @@ function comLente(u) {
   const exif = Buffer.from('ffe10034457869660000' + '49492a0008000000' + '01006987040001000000' + '1a000000' + '00000000' + '010005a4030001000000' + '0d000000' + '00000000', 'hex');
   return Buffer.concat([jpg.subarray(0, 2), exif, jpg.subarray(2)]);
 }
+async function aMao(p, qual) {
+  await p.getByText('Prefere marcar à mão?').click();
+  await p.locator('.formas label', { hasText: qual }).click();
+}
 async function comecar(p) {
   await p.getByRole('button', { name: 'Medir por foto' }).click();
-  await p.locator('.formas label', { hasText: 'Parede' }).click();
+  await aMao(p, 'Parede, à mão');
   await p.waitForSelector('text=O que você já sabe o tamanho?');
 }
 async function enviar(p, botao = 'Escolher da galeria', desenho = gerar) {
@@ -54,6 +59,7 @@ async function lugar(p, [x, y]) {
   return [c.x + (c.width - W * k) / 2 + x * k, c.y + (c.height - H * k) / 2 + y * k];
 }
 const tocar = async (p, ponto) => p.mouse.click(...await lugar(p, ponto));
+const leitura = (p) => p.locator('.leitura').innerText();
 const guia = (p) => p.locator('.guia').innerText();
 
 await caso('foto: só o pé-direito basta para achar a largura', async () => {
@@ -156,6 +162,119 @@ const CONCRETO = [[1.5, 1], [4.5, 1], [4.5, 5], [1.5, 5]].map((c) => chao(...c))
 const CALCADA = [[0.4, 1], [1.5, 1], [1.5, 5], [0.4, 5]].map((c) => chao(...c));
 const MURO = [chao(4.5, 5), chao(4.5, 5, 2.2)];
 const PORTAO = [chao(1.7, 5), chao(4.2, 5)];
+/** Troca só as duas redes por máscaras e profundidade calculadas; o resto do caminho é o de verdade. */
+async function semRedes(texto = '') {
+  const cena = await readFile(new URL('../nucleo/cena.js', import.meta.url), 'utf8');
+  s.trocas.set('app/ia/redes.js', `${cena}
+    const pronta = fabricar();
+    export const contornar = async () => { ${texto} return pronta; };
+    export const profundidade = async () => pronta.prof;`);
+}
+const centroDe = (q) => [0, 1].map((k) => q.reduce((t, c) => t + c[k], 0) / 4);
+const pronto = (p) => p.waitForSelector('.guia:has-text("Toque numa medida que você sabe")', { timeout: 40000 });
+
+await caso('automático: reconhece, um toque e um valor dão todas as áreas; tira, ajusta, salva e volta', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url);
+  await p.getByRole('button', { name: 'Medir por foto' }).click();
+  await foto(p, 'auto-inicio');
+  await enviar(p, 'Escolher da galeria', gerarGaragem);
+  await pronto(p);
+  await foto(p, 'auto-achou');
+  const meio = ([a, c]) => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+  await tocar(p, meio(PORTAO));
+  await p.waitForSelector('#folha[open] h2:has-text("Largura")');
+  await p.getByRole('button', { name: 'Usar esta medida' }).click();
+  assert.match(await p.locator('#folha .erro').innerText(), /em metros/);
+  await p.getByLabel('Valor real (m)').fill('2,5');
+  await p.getByRole('button', { name: 'Usar esta medida' }).click();
+  await foto(p, 'auto-areas');
+  assert.match(await leitura(p), /^Total: 16,[2-7]\sm², pode errar/);
+  // tocar na área: nome e fora da conta
+  await tocar(p, centroDe(CALCADA)); // a placa da área
+  await p.getByLabel('Contar e salvar esta área').uncheck();
+  await p.getByRole('button', { name: 'Pronto' }).click();
+  assert.match(await leitura(p), /^Piso 1: (12,\d|11,[89])\sm²/);
+  // valor errado noutra medida é percebido, e tirar conserta
+  await tocar(p, chao(4.5, 5, 1.1));
+  assert.match(await p.locator('#folha').innerText(), /Pela foto: 2,[12]\d\sm/);
+  await p.getByLabel('Valor real (m)').fill('4');
+  await p.getByRole('button', { name: 'Usar esta medida' }).click();
+  assert.match(await guia(p), /não combinam/);
+  await tocar(p, chao(4.5, 5, 1.1));
+  await p.getByRole('button', { name: 'Tirar este valor' }).click();
+  assert.match(await guia(p), /Áreas calculadas/);
+  // acertar o contorno arrastando um canto
+  await tocar(p, centroDe(CONCRETO));
+  await p.getByLabel('Nome').fill('Concreto');
+  await p.getByRole('button', { name: 'Pronto' }).click();
+  await tocar(p, centroDe(CONCRETO));
+  await p.getByRole('button', { name: 'Acertar o contorno' }).click();
+  const [x, y] = await lugar(p, chao(4.5, 1));
+  const [x2, y2] = await lugar(p, chao(4.5, 2));
+  await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x2, y2, { steps: 5 });
+  await foto(p, 'auto-ajuste');
+  await p.mouse.up();
+  await p.getByRole('button', { name: 'Pronto' }).click();
+  assert.match(await leitura(p), /^Concreto: 10,\d\sm²/);
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  await p.waitForSelector('#desenho svg');
+  let r = (await banco(p)).ambientes;
+  assert.deepEqual(r.map((a) => [a.nome, a.tipo, a.metodo]), [['Concreto', 'area', 'foto']]);
+  // muda de ideia: volta à mesma foto, sem reler, e conta a calçada e o muro também
+  await p.evaluate(() => { location.hash = '#/'; });
+  await p.getByRole('button', { name: 'Medir por foto' }).click();
+  await p.getByRole('button', { name: 'Voltar a ela' }).click();
+  await p.locator('.itens button', { hasText: 'Piso 2' }).click();
+  await p.locator('.itens button', { hasText: 'Parede' }).first().click();
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  await p.waitForSelector('text=3 áreas salvas');
+  await p.waitForSelector('.prancha a >> nth=2');
+  r = (await banco(p)).ambientes;
+  assert.deepEqual(r.map((a) => a.tipo).sort(), ['area', 'area', 'parede']);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+await caso('automático: marcar à mão aproveita o que foi achado; nada reconhecido, falha e rede avisam', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
+  await p.getByRole('button', { name: 'Medir por foto' }).click();
+  await enviar(p, 'Tirar foto', gerarGaragem);
+  await pronto(p);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360);
+  await tocar(p, [(PORTAO[0][0] + PORTAO[1][0]) / 2, (PORTAO[0][1] + PORTAO[1][1]) / 2]);
+  await p.getByLabel('Valor real (m)').fill('2,5');
+  await p.getByRole('button', { name: 'Usar esta medida' }).click();
+  await foto(p, 'auto-360');
+  await p.getByRole('button', { name: 'Marcar à mão' }).click();
+  await p.getByRole('button', { name: 'Medir áreas' }).click();
+  assert.match(await leitura(p), /Total: 16,\d\sm²/);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+
+  for (const [texto, recado] of [['return { ...pronta, mascaras: [] };', /Não achei o que medir/], ["throw new Error('memória');", /Não consegui ler esta foto/]]) {
+    await semRedes(texto);
+    const o = await abrir(b, s.url);
+    await o.getByRole('button', { name: 'Medir por foto' }).click();
+    await enviar(o, 'Tirar foto', gerarGaragem);
+    await o.waitForSelector('.guia b:has-text("Não")', { timeout: 40000 });
+    assert.match(await guia(o), recado);
+    await o.context().close();
+  }
+  s.trocas.set('ia/sam-ver.onnx', 'cortado');
+  const o = await abrir(b, s.url);
+  await o.getByRole('button', { name: 'Medir por foto' }).click();
+  await enviar(o, 'Tirar foto', gerarGaragem);
+  await o.waitForSelector('.guia:has-text("Não consegui baixar")', { timeout: 40000 });
+  s.trocas.delete('ia/sam-ver.onnx');
+  await semRedes();
+  await o.getByRole('button', { name: 'Marcar à mão' }).waitFor();
+  await o.getByRole('button', { name: 'Voltar e trocar de foto' }).click();
+  await o.waitForSelector('text=Prefere marcar à mão?');
+  assert.deepEqual(o.erros, []);
+  await o.context().close();
+});
 async function gerarGaragem(p) {
   const u = await p.evaluate(([w, h, areas]) => {
     const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -173,11 +292,11 @@ async function medida(p, nome, [a, c], valor) {
   if (valor == null) await p.getByRole('button', { name: /usar só como prumo/ }).click();
   else { await p.getByLabel('Medida real (m)').fill(valor); await p.getByRole('button', { name: 'Usar esta medida' }).click(); }
 }
-const leitura = (p) => p.locator('.leitura').innerText();
 
 await caso('piso: altura do muro e largura do portão medem só o concreto; depois tudo', async () => {
   const p = await abrir(b, s.url);
   await p.getByRole('button', { name: 'Medir por foto' }).click();
+  await aMao(p, 'Piso, à mão');
   await foto(p, 'piso-escolha');
   await enviar(p, 'Escolher da galeria', gerarGaragem);
   await tocar(p, MURO[0]); // sem escolher o quê: orienta em vez de marcar
@@ -233,6 +352,7 @@ await caso('piso: altura do muro e largura do portão medem só o concreto; depo
 await caso('piso: medida errada é apontada, editar conserta, desfazer e margem grande avisa', async () => {
   const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
   await p.getByRole('button', { name: 'Medir por foto' }).click();
+  await aMao(p, 'Piso, à mão');
   await enviar(p, 'Tirar foto', gerarGaragem);
   await medida(p, 'Largura do portão', PORTAO, '2,5');
   assert.match(await guia(p), /Marque também uma altura/);

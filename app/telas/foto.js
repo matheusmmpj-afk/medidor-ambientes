@@ -1,9 +1,11 @@
-// Medir por foto. Aqui: escolher a foto e medir parede (referência e contorno). O piso fica em piso.js.
+// Medir por foto. Aqui: escolher a foto e medir parede à mão (referência e contorno). O caminho normal,
+// em que o app reconhece tudo, fica em auto.js; marcar o piso à mão, em piso.js.
 // A foto fica só na memória.
 import { contornoDaFoto, criarRegua, lerFocal35 } from '../../nucleo/foto.js';
 import { cm, digitado, h, ic, n, NBSP, num, prefs, recado, torrada } from '../base.js';
 import { campo, confirmar, linhaDeErro } from '../folha.js';
 import { quadro } from '../quadro.js';
+import { medirSozinho, paraMarcarAMao, trabalhoAutomatico } from './auto.js';
 import { botaoIcone, topo } from './comum.js';
 import { guardarMedicao } from './medir.js';
 import { marcarPiso, trabalhoDePiso } from './piso.js';
@@ -16,14 +18,22 @@ const REFERENCIAS = {
   porta: { nome: 'Porta', l: 0.8, a: 2.1 },
   outro: { nome: 'Outro objeto', l: null, a: null },
 };
+let modo = 'auto'; // vale até fechar o app: trocar de foto não volta ao começo
 let ultimo = null; // piso já gravado: dá para voltar à foto e mudar de ideia
 let trabalho = null; // { foto, tipo, ref, l, a }: sobrevive à troca de tela, não ao fechar o app
 
 // ---------- escolher ----------
 export function foto() {
-  if (trabalho?.tipo === 'area') return marcarPiso(trabalho, { largar, pronto: () => { ultimo = trabalho; trabalho = null; } });
+  const pronto = () => { ultimo = trabalho; trabalho = null; };
+  if (trabalho?.tipo === 'auto') {
+    return medirSozinho(trabalho, {
+      largar, pronto,
+      aMao: (t) => { trabalho = trabalhoDePiso({ foto: t.foto, focal35: t.focal35 }, paraMarcarAMao(t)); redesenhar(); },
+    });
+  }
+  if (trabalho?.tipo === 'area') return marcarPiso(trabalho, { largar, pronto });
   if (trabalho) return marcar(trabalho);
-  let tipo = prefs.ler('foto-tipo') === 'parede' ? 'parede' : 'area';
+  let tipo = modo;
   let ref = 'lado';
   const grupo = (nome, titulo, itens, atual, mudar, classe = '') => h(`fieldset.formas${classe}`, null, h('legend', null, titulo),
     itens.map(([v, t]) => h('label', null, h('input', { type: 'radio', name: nome, value: v, checked: v === atual, onchange: () => mudar(v) }), h('span', null, t))));
@@ -36,6 +46,10 @@ export function foto() {
   const erro = linhaDeErro();
   const erroGeral = linhaDeErro();
   const parede = h('div', null);
+  const comoAuto = h('ol.passos', null,
+    h('li', null, h('b', null, 'Tire a foto'), ' de um canto, mostrando o piso e o pé das paredes.'),
+    h('li', null, h('b', null, 'O app acha'), ' piso, paredes, portão e portas, e marca as medidas em cima.'),
+    h('li', null, h('b', null, 'Toque numa medida que você sabe'), ' e digite o valor. As outras e as áreas aparecem.'));
   const comoPiso = h('ol.passos', null,
     h('li', null, h('b', null, 'Tire a foto'), ' mostrando o piso todo e algo que você sabe a medida.'),
     h('li', null, h('b', null, 'Marque o que você sabe:'), ' altura do muro ou do portão, largura do portão ou da calçada. Uma altura e uma largura já funcionam bem.'),
@@ -43,7 +57,8 @@ export function foto() {
   const aviso = h('span');
   const pintar = () => {
     parede.hidden = tipo !== 'parede';
-    comoPiso.hidden = tipo === 'parede';
+    comoPiso.hidden = tipo !== 'area';
+    comoAuto.hidden = tipo !== 'auto';
     aviso.textContent = tipo === 'parede' ? 'Mede uma parede por vez. O que está na frente dela sai errado.' : 'O piso precisa ser plano. Degrau, rampa e canteiro alto saem errados.';
     const r = REFERENCIAS[ref];
     medidas.hidden = ref === 'a4';
@@ -74,14 +89,13 @@ export function foto() {
     erroGeral.textContent = '';
     const m = tipo === 'parede' ? lerRef() : {};
     if (!m) return;
-    prefs.gravar('foto-tipo', tipo);
     const entrada = h('input', { type: 'file', accept: 'image/*', capture: camera && 'environment' });
     entrada.onchange = async () => {
       if (!entrada.files[0]) return;
       try {
         const base = { foto: await abrirFoto(entrada.files[0]), focal35: lerFocal35(await entrada.files[0].slice(0, 262144).arrayBuffer()), tipo };
         ultimo = null; // uma foto por vez na memória
-        trabalho = tipo === 'area' ? trabalhoDePiso(base) : { ...base, ref, ...m, pontosRef: [], pontos: [], passo: 'ref' };
+        trabalho = tipo === 'auto' ? trabalhoAutomatico(base) : tipo === 'area' ? trabalhoDePiso(base) : { ...base, ref, ...m, pontosRef: [], pontos: [], passo: 'ref' };
         redesenhar();
       } catch { (tipo === 'parede' ? erro : erroGeral).dizer('Não consegui abrir esta foto. Tente outra, em JPG ou PNG.'); }
     };
@@ -91,9 +105,11 @@ export function foto() {
   pintar();
   return h('section.tela', null, topo('Medir por foto', '#/'),
     h('div.rola.pilha', null,
-      grupo('tipo', 'O que você vai medir?', [['area', 'Piso ou terreno'], ['parede', 'Parede']], tipo, (v) => { tipo = v; pintar(); }),
       ultimo && h('div.faixa.solta', null, h('p', null, 'A última foto ainda está aqui.'),
         h('button.b.dois', { onclick: () => { trabalho = ultimo; redesenhar(); } }, 'Voltar a ela')),
+      comoAuto,
+      h('details.outros', { open: tipo !== 'auto' }, h('summary', null, 'Prefere marcar à mão?'),
+        grupo('tipo', 'Como medir', [['auto', 'Automático'], ['area', 'Piso, à mão'], ['parede', 'Parede, à mão']], tipo, (v) => { tipo = v; modo = v; pintar(); })),
       parede, comoPiso, erroGeral,
       h('ul.lista', null,
         h('li', null, ic('cam'), h('span', null, 'Pode usar a câmera em 0,5x. Use a foto original inteira: cortada ou recebida por mensagem, erra mais.')),

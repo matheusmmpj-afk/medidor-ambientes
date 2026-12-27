@@ -16,7 +16,7 @@ const OPCOES = [
 ];
 const PODE_ERRAR = 0.15; // acima disto o app pede mais uma medida
 
-export const trabalhoDePiso = (base) => ({ ...base, modo: 'sei', medidas: [], novo: null, areas: [novaArea(1)], atual: 0 });
+export const trabalhoDePiso = (base, achado = {}) => ({ orientacao: null, medidas: [], ...base, tipo: 'area', modo: 'sei', novo: null, atual: 0, ...achado, areas: achado.areas?.length ? achado.areas : [novaArea(1)] });
 const novaArea = (i) => ({ nome: `Área ${i}`, pontos: [], conta: true, reto: false, id: null });
 
 /** `largar`: volta à escolha da foto. `pronto`: gravou, a foto fica disponível para voltar. */
@@ -40,7 +40,7 @@ export function marcarPiso(t, { largar, pronto }) {
     if (!t.medidas.some((m) => m.valor != null)) return;
     const retos = t.areas.filter((a) => a.reto && a.pontos.length === 4)
       .flatMap(({ pontos: p }) => p.map((b, i) => ({ a: p[(i + 3) % 4], b, c: p[(i + 1) % 4] })));
-    try { vista = criarVista(t.medidas, imagem, { retos, imprecisao, anterior }); } catch (erro) {
+    try { vista = criarVista(t.medidas, imagem, { retos, imprecisao, anterior, orientacao: t.orientacao }); } catch (erro) {
       if (!(erro instanceof ErroDeMedida)) throw erro;
       problema = erro.message;
     }
