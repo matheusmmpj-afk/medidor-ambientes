@@ -97,6 +97,11 @@ button.fita .i{width:28px;height:28px}
 .sobre-imagem>*:not(.cama){position:relative}
 .controles{display:flex;align-items:center;justify-content:space-between;gap:var(--e2);padding:calc(var(--e2) + var(--seguro-topo)) var(--e2) var(--e1);flex:none}
 .controles .ic{background:var(--cam-fundo);color:#fff;border-radius:50%}
+/* camadas: embaixo dos três pontos, ao lado da orientação */
+.controles{z-index:1}
+.controles .camadas{position:absolute;right:var(--e2);top:calc(100% + var(--e1))}
+.controles .camadas.alguma::after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--fita);border:2px solid var(--cam-fundo)}
+.controles:has(.camadas:not([hidden]))~.guia{padding-right:68px}
 .modos{margin-inline:auto;display:flex;background:var(--cam-fundo);border-radius:24px;padding:2px;flex:0 1 auto}
 .modos button{min-height:44px;min-width:46px;justify-content:center;padding:0 15px;border-radius:22px;color:#fff;display:flex;align-items:center;gap:6px;white-space:nowrap;font:500 .9375rem/1 var(--fonte)}
 .modos button .i{width:18px;height:18px}

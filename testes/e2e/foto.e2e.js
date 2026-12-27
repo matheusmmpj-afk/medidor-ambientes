@@ -419,6 +419,56 @@ await caso('dedo: a folha aberta pelo toque continua aberta, na foto, no 3D e na
   await p.context().close();
 });
 
+await caso('camadas: esconder tira da foto e do 3D, não recebe toque e não muda a conta', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
+  await primeira(p);
+  const chave = async (nome) => {
+    await p.getByRole('button', { name: /^Camadas/ }).tap();
+    await p.locator('#folha').getByRole('switch', { name: nome }).tap();
+    await p.locator('#folha').getByRole('button', { name: 'Pronto' }).tap();
+    await espera(400);
+  };
+  const muro = await lugar(p, chao(4.5, 5, 1.1));
+  await chave('Medidas');
+  assert.match(await guia(p), /Medidas escondidas/, 'sem valor e sem medida à vista, diz o que fazer');
+  await chave('Medidas');
+  assert.match(await guia(p), /Toque numa medida/);
+  await tocar(p, [(PORTAO[0][0] + PORTAO[1][0]) / 2, (PORTAO[0][1] + PORTAO[1][1]) / 2]);
+  await p.getByLabel('Valor real (m)').fill('2,5');
+  await p.getByRole('button', { name: 'Usar esta medida' }).tap();
+  const total = await leitura(p);
+  const ver = async (id) => { await espera(300); return p.locator(id).screenshot(); };
+  const comParede = await ver('#tela-foto');
+  await chave('Paredes');
+  assert.ok(!comParede.equals(await ver('#tela-foto')), 'a foto muda');
+  assert.equal(await p.getByRole('button', { name: 'Camadas, 1 escondida' }).count(), 1);
+  await p.touchscreen.tap(...muro);
+  await espera(400);
+  assert.equal(await p.locator('#folha[open]').count(), 0, 'parede escondida não recebe toque');
+  assert.equal(await leitura(p), total);
+  // vale também no 3D, e religar devolve o desenho de antes
+  await p.getByRole('button', { name: '3D', exact: true }).tap();
+  const sem = await ver('#tela-3d');
+  await chave('Paredes');
+  const com = await ver('#tela-3d');
+  assert.ok(!sem.equals(com), 'o 3D muda');
+  await chave('Medidas');
+  assert.ok(!com.equals(await ver('#tela-3d')), 'as medidas somem do 3D');
+  await chave('Medidas');
+  assert.ok(com.equals(await ver('#tela-3d')), 'religar devolve o mesmo desenho');
+  await chave('Pisos');
+  await chave('Paredes');
+  assert.equal(await leitura(p), total);
+  // contar uma parede escondida mostra as paredes de novo
+  await p.getByRole('button', { name: 'Foto', exact: true }).tap();
+  await p.locator('.itens button', { hasText: 'Parede' }).first().tap();
+  assert.equal(await p.getByRole('button', { name: 'Camadas, 1 escondida' }).count(), 1);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
 await caso('duas fotos: sem marcas para encaixar, a pessoa mostra dois pontos; dá para desistir', async () => {
   await semRedes();
   const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });

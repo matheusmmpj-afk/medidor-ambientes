@@ -38,10 +38,10 @@ export function materiais(tipos) {
 
 /**
  * `cena()`: { pisos: [{ g, pontos }], paredes }, de conjunto.js. `area(g)`: m² ou null; sem nenhuma, não há
- * medida para escrever. `aoTocar(grupo)`. `olhar`: posição guardada. `folga()`: { topo, base, lados } livres
+ * medida para escrever. `mostra(camada, grupo)`: o que está à vista. `aoTocar(grupo)`. `olhar`: posição guardada. `folga()`: { topo, base, lados } livres
  * em volta do desenho. `parado`: só ilustração. `depois(d)`: desenha por cima.
  */
-export function relevo({ cena, area = () => null, aoTocar = () => {}, olhar: o, folga = () => ({}), parado = false, rotulo, longe: distancia = 1.9, depois = null }) {
+export function relevo({ cena, area = () => null, mostra = () => true, aoTocar = () => {}, olhar: o, folga = () => ({}), parado = false, rotulo, longe: distancia = 1.9, depois = null }) {
   const tela = h('canvas', { id: parado ? null : 'tela-3d', tabindex: parado ? null : '0', role: 'img', 'aria-label': rotulo ?? 'A área medida em 3D. Arraste para girar; setas também giram' });
   const palco = h('div.palco.relevo', null, tela);
   const g = tela.getContext('2d');
@@ -72,7 +72,7 @@ export function relevo({ cena, area = () => null, aoTocar = () => {}, olhar: o, 
     };
   }
   /** Só as paredes do fundo, vistas de dentro; as da frente tapariam o piso. */
-  const doFundo = (olho) => c.paredes.filter((p) => {
+  const doFundo = (olho) => (mostra('paredes') ? c.paredes : []).filter((p) => {
     const lado = (q) => (p.b.x - p.a.x) * (q.y - p.a.y) - (p.b.y - p.a.y) * (q.x - p.a.x);
     return lado(p.dentro) * lado(olho) > 0;
   });
@@ -143,7 +143,7 @@ export function relevo({ cena, area = () => null, aoTocar = () => {}, olhar: o, 
         texto(q)();
       });
     }
-    if (pisos.some((p) => area(p.g) != null)) lados(pisos, paredes).forEach((e) => cota(e, cabe, naTela));
+    if (mostra('medidas') && pisos.some((p) => area(p.g) != null)) lados(pisos, paredes).forEach((e) => cota(e, cabe, naTela));
     placas.forEach((f) => f());
   }
   /** Lados a escrever: os de fora antes; o que dois pisos dividem, uma vez só. */
@@ -204,7 +204,7 @@ export function relevo({ cena, area = () => null, aoTocar = () => {}, olhar: o, 
     g.fillStyle = cores['--maquete']; g.fillRect(0, 0, W, H);
     g.lineJoin = 'round';
     const tons = materiais(c.pisos.map((p) => p.g.tipo));
-    const pisos = c.pisos.map((p, i) => ({ ...p, tela: p.pontos.map(naTela), cor: cores[tons[i]], m2: Math.abs(area2(p.pontos)) }));
+    const pisos = c.pisos.map((p, i) => ({ ...p, tela: p.pontos.map(naTela), cor: cores[tons[i]], m2: Math.abs(area2(p.pontos)) })).filter((p) => mostra(null, p.g));
     const baixo = (p) => naTela({ ...p, z: -GROSSO });
     for (const p of pisos) forma(p.pontos.map(baixo), cores['--maquete-sombra']);
     for (const p of pisos) {
@@ -247,7 +247,7 @@ export function relevo({ cena, area = () => null, aoTocar = () => {}, olhar: o, 
       const duplo = toque && Math.hypot(toque.x - q.x, toque.y - q.y) < 30;
       if (toque) { clearTimeout(toque.espera); toque = null; }
       if (duplo) { Object.assign(o, OLHAR); quadro = null; desenhar(); return; }
-      const p = c.pisos.find((v) => dentro(q, v.pontos.map(olhando.naTela)));
+      const p = c.pisos.find((v) => mostra(null, v.g) && dentro(q, v.pontos.map(olhando.naTela)));
       // Espera um instante: pode ser o primeiro de dois toques.
       toque = { ...q, espera: setTimeout(() => { toque = null; if (p && palco.isConnected) aoTocar(p.g); }, TOQUE_DUPLO_MS) };
     };
