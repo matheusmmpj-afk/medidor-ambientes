@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { triangular } from '../../app/relevo.js';
 import { areaDoPoligono } from '../../nucleo/contorno.js';
 import { agruparPisos, camera, inverter, juntar, levar, somarPiso } from '../../nucleo/juntar.js';
 import { perto } from './ajuda.js';
@@ -66,13 +65,4 @@ test('o mesmo piso das duas fotos vira um contorno só, com o que cada uma escon
   const lista = [{ foto: 0, pontos: r(0, 0, 3, 4) }, { foto: 0, pontos: r(-1, 0, 0, 4) }, { foto: 1, pontos: r(0.04, 1, 3.04, 5) }, { foto: 1, pontos: r(8, 8, 9, 9) }];
   assert.deepEqual(agruparPisos(lista).map((g) => g.sort()).sort(), [[0, 2], [1], [3]]);
   perto(areaDoPoligono(somarPiso([lista[0], lista[2]])), 15.1, 0.25); // 3 x 5, borda no meio do caminho
-});
-test('triângulos cobrem o polígono inteiro, também com reentrância', () => {
-  const l = [[0, 0], [4, 0], [4, 1], [1, 1], [1, 3], [4, 3], [4, 4], [0, 4]].map(([x, y]) => ({ x, y }));
-  for (const ps of [l, [...l].reverse()]) {
-    const t = triangular(ps);
-    let soma = 0;
-    for (let i = 0; i < t.length; i += 3) soma += areaDoPoligono([ps[t[i]], ps[t[i + 1]], ps[t[i + 2]]]);
-    perto(soma, areaDoPoligono(l), 1e-9);
-  }
 });

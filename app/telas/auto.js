@@ -2,7 +2,6 @@
 // A pessoa toca numa medida que sabe, digita o valor, e todas as outras e as áreas aparecem.
 // Uma segunda foto do mesmo lugar completa o que a primeira não mostra. A aba 3D junta tudo.
 import { cm, digitado, h, ic, m2, n, NBSP, num, recado, torrada } from '../base.js';
-import { simplificar } from '../../nucleo/contorno.js';
 import { agrupar, calcular, donoDe, sabidas } from '../conjunto.js';
 import { abrirFolha, botaoFechar, campo, confirmar, linhaDeErro } from '../folha.js';
 import { em, encaixar, ler, novaFoto, parar } from '../leitura.js';
@@ -100,10 +99,16 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     if (!lida()) return;
     for (const r of f.regioes) r.visto = null;
     const mostrar = ajuste ? [ajuste.alvo] : null;
+    const feitosNoPiso = new Set();
     for (const r of f.regioes) {
       if (mostrar && !mostrar.includes(r)) continue;
-      const conta = donoDe(t, r)?.conta;
-      d.contorno(r.pontos, conta ? COR.conta : COR.outra, true, { larg: conta ? 2.5 : 1, fundo: conta ? 'rgba(255,203,46,.25)' : r.tipo === 'piso' ? null : 'rgba(110,168,255,.10)' });
+      const g = donoDe(t, r);
+      const conta = g?.conta;
+      if (r.tipo === 'piso' && !ajuste) { // o mesmo piso pode ter sido achado em pedaços
+        if (feitosNoPiso.has(g)) continue;
+        feitosNoPiso.add(g);
+      }
+      d.contorno(r.tipo === 'piso' && !ajuste ? contas.naFoto(f, g) : r.pontos, conta ? COR.conta : COR.outra, true, { larg: conta ? 2.5 : 1, fundo: conta ? 'rgba(255,203,46,.25)' : r.tipo === 'piso' ? null : 'rgba(110,168,255,.10)' });
     }
     for (const v of f.vaos) {
       if (mostrar && !mostrar.includes(v)) continue;
@@ -124,7 +129,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       const a = g && !feitos.has(g) && contas.area(g);
       if (!a || (r.tipo !== 'piso' && !g.conta)) continue;
       feitos.add(g);
-      r.visto = lugares(r.pontos).find((p) => d.texto(p, [g.nome, m2(a.valor)]));
+      r.visto = lugares(r.tipo === 'piso' ? contas.naFoto(f, g) : r.pontos).find((p) => d.texto(p, [g.nome, m2(a.valor)]));
     }
     f.vaos.filter((v) => !v.valor).forEach(rotulo);
   }
@@ -133,13 +138,20 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   /** Nome e área no meio, e o comprimento dos lados que importam. */
   function textos3d() {
     const pisos = t.grupos.filter((g) => g.tipo === 'piso');
-    const areas = pisos.map((g) => { const a = contas.area(g); return { p: { ...centro(contas.contorno(g)), z: 0 }, linhas: a ? [g.nome, m2(a.valor)] : [g.nome] }; });
+    const areas = pisos.map((g) => { const a = contas.area(g); return { em: lugares(contas.contorno(g)), linhas: a ? [g.nome, m2(a.valor)] : [g.nome] }; });
     if (!tem()) return areas;
-    const lados = pisos.filter((g) => g.conta).flatMap((g) => {
-      const todos = contas.contorno(g);
-      const ps = simplificar(todos, 0.35).map((i) => todos[i]); // o recorte miúdo não vira lado
-      return ps.map((a, i) => { const b = ps[(i + 1) % ps.length]; return { p: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: 0 }, l: Math.hypot(a.x - b.x, a.y - b.y) }; });
-    }).filter((l) => l.l > 0.7).sort((a, b) => b.l - a.l).slice(0, 10).map(({ p, l }) => ({ p, linhas: [`${n(l)} m`] }));
+    const vistos = [];
+    const lados = [...pisos].sort((a, b) => b.conta - a.conta).flatMap((g) => {
+      const ps = contas.contorno(g);
+      return ps.map((a, i) => {
+        const b = ps[(i + 1) % ps.length];
+        return { l: Math.hypot(a.x - b.x, a.y - b.y), em: [0.5, 0.3, 0.7, 0.15, 0.85].map((s) => ({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s })) };
+      });
+    }).filter(({ l, em: [m] }) => {
+      // O lado que dois pisos dividem é escrito uma vez só.
+      if (l < 0.2 || vistos.some((v) => Math.abs(v.l - l) < 0.05 && Math.hypot(v.m.x - m.x, v.m.y - m.y) < 0.1)) return false;
+      return vistos.push({ l, m });
+    }).sort((a, b) => b.l - a.l).map(({ em: onde, l }) => ({ em: onde, linhas: [`${n(l)} m`] }));
     return [...areas, ...lados];
   }
 
@@ -238,8 +250,8 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     const dizer = (a, b) => { titulo.textContent = a; texto.textContent = b; };
     if (contas.problema) dizer('Algo não bate', contas.problema);
     else if (ruim) dizer('As medidas não combinam', 'Alguma foi digitada errada ou está com as pontas fora do lugar. Toque nela para conferir.');
-    else if (em3d && t.junta) dizer('As duas fotos juntas', tem() ? 'Confira se o desenho do piso continua de uma foto para a outra. Um dedo gira, dois ampliam.' : 'Volte a uma das fotos e toque numa medida que você sabe. Vale para as duas.');
-    else if (em3d) dizer('O lugar em 3D', tem() ? 'Um dedo gira, dois ampliam. Uma segunda foto, de outro canto, completa o que falta.' : 'Volte à foto e toque numa medida que você sabe para ver os metros.');
+    else if (em3d && t.junta) dizer('As duas fotos juntas', tem() ? 'Confira em Foto 1 e Foto 2 se o contorno amarelo bate com o piso. Aqui, um dedo gira e dois ampliam.' : 'Volte a uma das fotos e toque numa medida que você sabe. Vale para as duas.');
+    else if (em3d) dizer('A área em 3D', tem() ? 'Um dedo gira, dois ampliam. Uma segunda foto, de outro canto, completa o que falta.' : 'Volte à foto e toque numa medida que você sabe para ver os metros.');
     else if (!tem()) dizer('Toque numa medida que você sabe', 'Cada linha azul é uma altura ou largura. Digite o valor de uma e o app calcula o resto.');
     else dizer('Áreas calculadas', 'Toque em outra medida para pôr o valor real e errar menos. Toque numa área para incluir, tirar ou dar nome.');
     const medidas = contados().map(contas.area);
@@ -262,9 +274,25 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   function telaAjuste() {
     titulo.textContent = ajuste.pontos.length === 2 ? 'Arraste as pontas' : 'Arraste os cantos';
     texto.textContent = 'Dois dedos ampliam a foto. A lupa mostra o ponto exato.';
-    botoes.replaceChildren(h('button.b', { onclick: () => { ajuste = null; mudou(); } }, 'Pronto'));
+    botoes.replaceChildren(h('button.b', { onclick: fimDoAjuste }, 'Pronto'));
   }
-  const ajustar = (alvo) => { ajuste = { alvo, pontos: alvo.pontos ?? [alvo.a, alvo.b] }; mudou(); };
+  function ajustar(alvo) {
+    const antes = alvo.pontos;
+    // Parte do desenho limpo: são poucos cantos para arrastar.
+    if (alvo.tipo === 'piso' && antes && !alvo.aMao) { const limpo = contas.naFoto(f, donoDe(t, alvo)); if (limpo.length > 2) alvo.pontos = limpo; }
+    ajuste = { alvo, antes, pontos: alvo.pontos ?? [alvo.a, alvo.b], como: JSON.stringify(alvo.pontos) };
+    mudou();
+  }
+  function fimDoAjuste() {
+    const { alvo, antes, como } = ajuste;
+    if (antes && JSON.stringify(alvo.pontos) === como) alvo.pontos = antes; // não mexeu
+    else if (antes) {
+      alvo.aMao = true;
+      alvo.cortada = alvo.pontos.some((p) => p.x < 6 || p.y < 6 || p.x > f.foto.width - 6 || p.y > f.foto.height - 6);
+    }
+    ajuste = null;
+    mudou();
+  }
 
   // ---------- folhas ----------
   function folhaOutra() {
@@ -347,7 +375,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     } else await gravar();
   }
   const sair = () => {
-    if (ajuste) { ajuste = null; mudou(); return; }
+    if (ajuste) { fimDoAjuste(); return; }
     const fim = () => { t.fotos.forEach(parar); largar(); };
     if (!t.fotos.some((o) => sabidas(o).length) && !t.junta) { fim(); return; }
     confirmar({ titulo: 'Trocar de foto?', texto: 'As medidas digitadas serão perdidas.', sim: 'Trocar de foto', fazer: fim });

@@ -78,6 +78,9 @@ juntar(a, b, pontos?) // -> { a, b, T, pares, erro, nota } ou null; T leva o pis
 camera(t, { largura, altura }) // -> { foto, piso, parede, projetar }, em alturas de câmera
 agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno só
 
+// nucleo/endireitar.js — do contorno serrilhado ao desenho limpo, em metros
+endireitar(pontos); encostar(contornos); apoiar(paredes, contornos)
+
 // app/leitura.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
 
 // nucleo/vista.js — piso a partir de medidas soltas na foto

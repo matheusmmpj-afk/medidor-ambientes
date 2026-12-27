@@ -1,6 +1,7 @@
 // O lugar visto por uma ou duas fotos: áreas que são a mesma coisa viram uma só, e um valor digitado
 // em qualquer foto vale para as duas. Não mexe na tela.
 import { ErroDeMedida } from '../nucleo/erros.js';
+import { apoiar, encostar, endireitar } from '../nucleo/endireitar.js';
 import { contornoDaFoto } from '../nucleo/foto.js';
 import { agruparPisos, camera, inverter, levar, somarPiso } from '../nucleo/juntar.js';
 import { criarVista } from '../nucleo/vista.js';
@@ -60,7 +61,7 @@ export function agrupar(t) {
 export const donoDe = (t, r) => t.grupos.find((g) => g.membros.some((m) => m.r === r)) ?? null;
 
 // ---------- contas ----------
-/** Devolve { vistas, problema, area(g), contorno(g), combina(v), cena(...) }. Sem nenhum valor, vistas é [null, null]. */
+/** Devolve { vistas, problema, area(g), contorno(g), combina(f, v), gravavel(g), naFoto(f, g), cena() }. Sem nenhum valor, vistas é [null, null]. */
 export function calcular(t) {
   const fotos = t.junta ? t.fotos : t.fotos.slice(0, 1);
   const vistas = fotos.map(() => null);
@@ -87,16 +88,25 @@ export function calcular(t) {
   const alto = tem ? Math.exp(vistas[0].x[2]) : 1.6; // sem valor nenhum serve só para desenhar
   const metros = (q) => ({ x: q.x * alto, y: q.y * alto });
   const noChao = (m) => m.r.pontos.map((p) => cams[m.foto].piso(p)).filter(Boolean).map((q) => metros(comum(t, m.foto, q)));
-  const prontos = new Map();
+  const cru = (g) => {
+    const partes = g.membros.map((m) => ({ m, foto: m.foto, pontos: noChao(m) }));
+    const aMao = partes.find((p) => p.m.r.aMao); // o que a pessoa acertou vale como está
+    if (!aMao) return endireitar(somarPiso(partes));
+    return aMao.m.r.cortada ? somarPiso(partes.map((p) => (p === aMao ? p : { ...p, pontos: endireitar(p.pontos) }))) : aMao.pontos;
+  };
+  let prontos = null;
   const contorno = (g) => {
-    if (!prontos.has(g)) prontos.set(g, somarPiso(g.membros.map((m) => ({ foto: m.foto, pontos: noChao(m) }))));
+    if (!prontos) {
+      const pisos = t.grupos.filter((o) => o.tipo === 'piso');
+      const limpos = encostar(pisos.map(cru));
+      prontos = new Map(pisos.map((o, i) => [o, limpos[i]]));
+    }
     return prontos.get(g);
   };
   const regua = (m) => (m.r.tipo === 'piso' ? vistas[m.foto] : vistas[m.foto].parede(m.r.base));
-  const somada = (g) => g.tipo === 'piso' && g.membros.length > 1;
   const area = (g) => {
     if (!tem) return null;
-    if (!somada(g)) return regua(g.membros[0]).area(g.membros[0].r.pontos);
+    if (g.tipo !== 'piso') return regua(g.membros[0]).area(g.membros[0].r.pontos);
     const ps = contorno(g);
     const valor = Math.abs(ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
     const partes = g.membros.map((m) => regua(m).area(m.r.pontos)).filter(Boolean);
@@ -111,38 +121,40 @@ export function calcular(t) {
     },
     /** Contorno em metros, pronto para gravar: { cantos, margem }. */
     gravavel(g) {
-      if (!somada(g)) return contornoDaFoto(regua(g.membros[0]), g.membros[0].r.pontos);
+      if (g.tipo !== 'piso') return contornoDaFoto(regua(g.membros[0]), g.membros[0].r.pontos);
       const a = area(g);
       const distancia = (p, q) => { const valor = Math.hypot(p.x - q.x, p.y - q.y); return { valor, erro: 0.02 + (valor * a.erro) / a.valor / 2 }; };
       return contornoDaFoto({ ponto: (p) => p, distancia }, contorno(g));
     },
-    /** Tudo em metros no mesmo desenho, para a vista em 3D. */
+    /** O contorno limpo do piso, em pixels da foto, cortado no quadro dela. */
+    naFoto(f, g) {
+      const i = fotos.indexOf(f);
+      const V = i === 1 && inverter(t.junta.T);
+      let ps = contorno(g).map((p) => { const q = { x: p.x / alto, y: p.y / alto }; const k = V ? levar(V, q) : q; return cams[i].projetar(k.x, k.y, 0); });
+      // Corta antes de dividir: o que está atrás da câmera não tem lugar na foto.
+      for (const folga of [(p) => p[2] - 1e-3, (p) => p[0], (p) => p[2] - p[0], (p) => p[1], (p) => p[2] - p[1]]) {
+        ps = ps.flatMap((a, k) => {
+          const b = ps[(k + 1) % ps.length];
+          const [u, v] = [folga(a), folga(b)];
+          const meio = () => a.map((c, n) => c + ((b[n] - c) * u) / (u - v));
+          return [...(u >= 0 ? [a] : []), ...((u >= 0) !== (v >= 0) ? [meio()] : [])];
+        });
+      }
+      return ps.map(([x, y, w]) => ({ x: (x / w) * f.foto.width, y: (y / w) * f.foto.height }));
+    },
+    /** Tudo em metros no mesmo desenho, para a vista em 3D: { pisos: [{ g, pontos }], paredes: [{ a, b, alto, dentro }] }. */
     cena() {
-      const V = t.junta && inverter(t.junta.T);
-      const fotos3d = fotos.map((f, i) => {
-        const em = (x, y, z) => { const q = i === 0 ? { x, y } : levar(V, { x, y }); return cams[i].projetar(q.x, q.y, i === 0 ? z : z * V.escala); };
-        const o = em(0, 0, 0);
-        const eixo = (v) => em(...v).map((q, k) => (q - o[k]) / alto);
-        const c = i === 0 ? { x: 0, y: 0 } : levar(t.junta.T, { x: 0, y: 0 });
-        return { imagem: f.foto, matriz: [eixo([1, 0, 0]), eixo([0, 1, 0]), eixo([0, 0, 1]), o], de: metros(c) };
-      });
-      const faces = [];
-      for (const g of t.grupos) {
-        if (g.tipo === 'piso') {
-          const ps = contorno(g);
-          faces.push({ g, foto: null, pontos: ps.map((p) => ({ ...p, z: 0 })), plano: ps });
-          [...g.membros].sort((a, b) => b.foto - a.foto).forEach((m) => { const q = noChao(m); faces.push({ g, foto: m.foto, pontos: q.map((p) => ({ ...p, z: 0 })), plano: q }); });
-          continue;
-        }
-        const m = g.membros[0];
+      const pisos = t.grupos.filter((g) => g.tipo === 'piso').map((g) => ({ g, pontos: contorno(g) }));
+      const vistasNaFoto = t.grupos.filter((g) => g.tipo === 'parede').flatMap((g) => g.membros).map((m) => {
         const [A, B] = [cams[m.foto].piso(m.r.base.a), cams[m.foto].piso(m.r.base.b)];
         const k = m.foto === 0 ? alto : alto * t.junta.T.escala;
-        const ps = m.r.pontos.map((p) => cams[m.foto].parede(A, B, p)).filter(Boolean).map((q) => ({ ...metros(comum(t, m.foto, q)), z: q.z * k }));
+        const zs = m.r.pontos.map((p) => cams[m.foto].parede(A, B, p)?.z ?? 0);
         const [a, b] = [A, B].map((q) => metros(comum(t, m.foto, q)));
-        const l = Math.hypot(b.x - a.x, b.y - a.y);
-        faces.push({ g, foto: m.foto, pontos: ps, plano: ps.map((p) => ({ x: ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l, y: p.z })), parede: { a, b } });
-      }
-      return { fotos: fotos3d, faces };
+        return { a, b, alto: Math.max(...zs) * k };
+      }).filter((p) => p.alto > 0.3);
+      const todos = pisos.flatMap((p) => p.pontos);
+      const dentro = { x: todos.reduce((n, p) => n + p.x, 0) / todos.length, y: todos.reduce((n, p) => n + p.y, 0) / todos.length };
+      return { pisos, paredes: apoiar(vistasNaFoto, pisos.map((p) => p.pontos)).map((p) => ({ ...p, dentro })) };
     },
   };
 }

@@ -16,7 +16,7 @@ const ARQUIVOS = [
   'app/icones/icone.svg', 'app/icones/icone-192.png', 'app/icones/icone-512.png',
   'nucleo/erros.js', 'nucleo/geometria.js', 'nucleo/mira.js', 'nucleo/ar.js', 'nucleo/moveis.js', 'nucleo/modelo.js',
   'nucleo/materiais.js', 'nucleo/dados.js', 'nucleo/exportar.js', 'nucleo/foto.js', 'nucleo/vista.js',
-  'nucleo/contorno.js', 'nucleo/cenario.js', 'nucleo/juntar.js',
+  'nucleo/contorno.js', 'nucleo/cenario.js', 'nucleo/juntar.js', 'nucleo/endireitar.js',
 ]; // as redes de ia/ são grandes: app/ia/leitor.js baixa e guarda só para quem usa a foto
 // Com a página isolada o navegador deixa o reconhecimento de fotos usar vários núcleos do processador.
 const ISOLAR = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp' };
