@@ -1,1 +1,21 @@
-# medidor-ambientes
+# Medidor de Ambientes
+
+App instalável (PWA) que mede cômodos pela câmera do celular e calcula piso, tinta e rodapé.
+
+**Abrir:** https://matheusmmpj-afk.github.io/medidor-ambientes/
+
+As medidas ficam só no aparelho. Nenhuma imagem da câmera é gravada ou enviada.
+
+- **Realidade aumentada:** Chrome no Android, com Google Play Services para RA.
+- **Mira:** usa a inclinação do celular, quando não há realidade aumentada.
+- **Digitar:** para quem já tem as medidas da trena.
+
+As medidas pela câmera são estimativas, ainda sem validação com trena. Para móvel planejado e esquadria, use trena.
+
+## Código
+
+- `nucleo/`: contas, dados e exportação. `app/`: telas e câmera. Sem etapa de build.
+- `CONTRATO.md`, `PESQUISA.md` e `design/`: decisões do projeto.
+- Testes: `npm test`, `node testes/dados.e2e.js` e `npm run test:e2e` (precisa do Playwright).
+
+O GitHub Pages serve a branch `main`: o que entra nela vai ao ar. Arquivo novo do app precisa entrar na lista de `sw.js`.

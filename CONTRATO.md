@@ -1,0 +1,96 @@
+# Contrato técnico: Medidor de Ambientes
+
+PWA estático, módulos ES nativos, sem etapa de build.
+Os dados ficam só no aparelho (IndexedDB). As imagens da câmera nunca são gravadas nem enviadas.
+
+## Divisão
+
+| Pasta | Conteúdo | Regra |
+|---|---|---|
+| `nucleo/` | geometria, medição, materiais, dados, exportação ("back-end") | não toca no DOM |
+| `app/` | telas, câmera, sensores, WebXR, planta ("front-end") | não faz conta de medida: chama o núcleo |
+| `testes/` | testes do núcleo (`node --test`) e de ponta a ponta (Playwright) | |
+
+## Unidades e eixos
+
+- Comprimento em metros, área em m², ângulo em radianos. Formatação em pt-BR só na tela.
+- Planta: `x` para a direita, `y` para a frente da pessoa, vista de cima. Origem livre.
+- Mundo do sensor: `x` leste, `y` norte, `z` para cima.
+
+## Modelo
+
+```js
+Ambiente = {
+  id, projetoId, nome, criadoEm, alteradoEm,        // datas ISO
+  metodo: 'mira' | 'ar' | 'manual',
+  cantos: [{ x, y }],                                // na ordem, sem repetir o primeiro
+  peDireito: number | null,
+  aberturas: [{ id, tipo: 'porta' | 'janela', parede, posicao, largura, altura, peitoril }],
+  calibrado: boolean,
+  trena: { parede, medida } | null,                  // parede calibrada e medida real; exige calibrado: true
+  fecho: number | null,                              // erro de fechamento, em metros (erroDeFechamento().distancia)
+  observacao: string,                                // vistoria; '' por padrão, até 5000 letras
+  moveis: [{ id, nome, x, y, largura, profundidade, rotacao }]  // x, y no centro; rotacao anti-horária
+}
+Projeto = { id, nome, criadoEm, alteradoEm }
+```
+
+`parede` i liga `cantos[i]` a `cantos[(i + 1) % n]`. `posicao` é a distância, em metros, do início da parede ao início da abertura.
+
+`trena`, `fecho`, `observacao` e `moveis` podem faltar (ambiente antigo): ao salvar ou importar viram `null`, `null`, `''` e `[]`.
+Só os campos do modelo são gravados; qualquer outro é descartado. `calibrado: true` sem `trena` é válido.
+
+## API do núcleo
+
+```js
+// nucleo/geometria.js
+area(cantos); perimetro(cantos); paredes(cantos)      // paredes -> [{ i, a, b, comprimento, angulo }]
+autoIntersecta(cantos); esquadrejar(cantos, tolerancia) // aproxima cantos de 90 graus
+escalar(cantos, fator); retangulo(largura, comprimento)
+calibrarParede(cantos, i, medidaReal)                 // escala uniforme, a forma não muda
+deAR(pontos)                                          // [{x,y,z}] do WebXR -> cantos {x, y: -z}, sem espelhar; mínimo 3
+cantoPorParedes(a1, a2, b1, b2)                       // {x,y}: canto escondido, 2 pontos por parede (20 cm ou mais entre eles, paredes a 10° ou mais)
+erroDeFechamento(cantos, primeiroRemarcado)           // { distancia, percentual } (1 = 1% do perímetro); só informa
+resumo(ambiente)  // { areaPiso, perimetro, areaParedeBruta, areaAberturas, areaParedeLiquida, volume, rodape }
+
+// nucleo/moveis.js
+cantosDoMovel(movel)                                  // 4 cantos {x,y}, sentido anti-horário
+verificarMoveis(ambiente)                             // [{ id, dentro, colideCom: [ids] }]; encostar (até 1 mm) não é colisão
+
+// nucleo/ar.js — coordenadas do WebXR, y para cima
+raioNoPlano(origem, direcao, alturaDoPiso, opcoes)    // {x,y,z} ou null; opcoes: { distanciaMaxima: 10 m, descidaMinima: 8° em rad }
+
+// nucleo/mira.js
+direcaoDaCamera(alpha, beta, gamma)                   // graus do DeviceOrientation -> vetor unitário no mundo
+pontoNoPiso(direcao, alturaCamera)                    // { x, y, distancia, erroEstimado } ou null
+alturaNaVertical(direcao, alturaCamera, distancia)    // pé-direito
+criarEstabilizador(opcoes)                            // { adicionar(direcao, t), leitura() -> { direcao, estavel, desvio } }
+
+// nucleo/materiais.js
+piso({ area, perdaPct, m2PorCaixa }); tinta({ area, demaos, rendimento, litrosPorLata })
+rodape({ comprimento, perdaPct, comprimentoBarra })
+
+// nucleo/dados.js — assíncrono
+abrir(); listarProjetos(); salvarProjeto(p); excluirProjeto(id)
+listarAmbientes(projetoId); obterAmbiente(id); salvarAmbiente(a); excluirAmbiente(id)
+exportarCopia(); importarCopia(json)                  // valida antes de gravar
+
+// nucleo/exportar.js
+paraCSV(ambientes); paraSVG(ambiente, opcoes)         // devolvem texto, com escape do que a pessoa digitou
+```
+
+Entrada inválida (NaN, negativa, menos de 3 cantos) gera `ErroDeMedida` com mensagem em português. Nunca devolve número errado em silêncio.
+
+## Detalhes da API
+
+- **Esquadrejar** é opcional e nenhuma função o aplica sozinha. `tolerancia` em radianos, padrão 8°, menos de 45°. Paredes mais inclinadas que isso mantêm a direção. Se não houver ajuste seguro, devolve uma cópia dos cantos recebidos.
+- **`calibrarParede`** devolve só os cantos, escalados em torno da origem. Quem chama decide se `aberturas`, `moveis` e `peDireito`, medidos antes, também mudam de escala.
+- **`resumo`**: sem pé-direito, `areaParedeBruta`, `areaParedeLiquida` e `volume` são `null`. `rodape` desconta as aberturas que chegam ao piso (`peitoril` 0).
+- **Aberturas**: não passam da parede nem do teto, nem ocupam o mesmo lugar (folga de 1 mm). `peitoril` é obrigatório na janela e vale 0 na porta se faltar.
+- **`pontoNoPiso`**: `null` se a câmera desce menos de 8°. A origem é o piso abaixo da câmera. `erroEstimado` é um desvio padrão, em metros. Supõe que o celular gira sem sair do lugar.
+- **`alturaNaVertical`**: devolve um número em metros, ou `null` se a mira sobe ou desce mais de 80° ou bate no piso antes da parede.
+- **`criarEstabilizador`**: `t` em milissegundos, sempre do mesmo relógio; `desvio` em radianos. Sem leitura: `{ direcao: null, estavel: false, desvio: null }`. Extras: `leitura(agora)`, para quando o sensor silencia com o celular imóvel, e `reiniciar()`, para a volta de segundo plano.
+- **Materiais**: `piso` -> `{ areaComPerda, caixas, areaComprada, sobra }`; `tinta` -> `{ areaTotal, litros, latas, litrosComprados, sobra }`; `rodape` -> `{ comprimentoComPerda, barras, comprimentoComprado, sobra }`. `perdaPct` padrão 10, de 0 a 100; `demaos` padrão 2; `rendimento` em m² por litro e por demão.
+- **Dados**: `salvar*` completa `id` e datas, inclusive os `id` de aberturas e móveis, e devolve o que foi gravado. `obterAmbiente` devolve `null` se não achar. `id`: até 64 letras, números, `_` ou `-`. Nomes: até 120 letras.
+- **Cópia**: `exportarCopia` devolve texto JSON. `importarCopia` aceita esse texto, substitui o que tem o mesmo `id`, mantém o resto e devolve `{ projetos, ambientes, substituidos }`. Avise a pessoa antes, porque a versão da cópia vence mesmo que seja mais antiga.
+- **`paraSVG`**: opções `{ largura: 800, cotas: true, fundo: '#ffffff' | null }`.

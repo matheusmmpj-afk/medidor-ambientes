@@ -1,0 +1,119 @@
+/* Medidor de Ambientes: tokens.
+   Tema: segue o sistema; data-tema="claro" ou "escuro" no <html> força um deles.
+   Azul = ação e traço marcado (a linha de giz da obra).
+   Amarelo = medida que veio da trena e, sobre a câmera, canto marcado. Mais nada. */
+
+:root {
+  /* Fontes: @fontsource/barlow (400, 500, 600) e @fontsource/barlow-semi-condensed (600), OFL, servidas localmente */
+  --fonte: "Barlow", system-ui, -apple-system, Roboto, sans-serif;
+  --fonte-medida: "Barlow Semi Condensed", "Barlow", "Roboto Condensed", system-ui, sans-serif;
+  --t-leitura: 600 3.5rem/1 var(--fonte-medida);    /* resultado principal */
+  --t-medida: 600 1.75rem/1.1 var(--fonte-medida);  /* leitura na câmera, totais */
+  --t-titulo: 600 1.5rem/1.2 var(--fonte);
+  --t-subtitulo: 600 1.125rem/1.3 var(--fonte);
+  --t-corpo: 400 1.0625rem/1.45 var(--fonte);
+  --t-rotulo: 500 1rem/1.25 var(--fonte);
+  --t-apoio: 400 .9375rem/1.4 var(--fonte);
+  --t-cota: 600 1rem/1 var(--fonte-medida);
+
+  /* Espaço */
+  --e1: 4px; --e2: 8px; --e3: 12px; --e4: 16px; --e5: 24px; --e6: 32px; --e7: 48px;
+  --margem: 16px;
+  --seguro-topo: env(safe-area-inset-top, 0px);
+  --seguro-base: env(safe-area-inset-bottom, 0px);
+
+  /* Alvos de toque */
+  --alvo: 48px;          /* mínimo geral */
+  --alvo-acao: 56px;     /* ação principal */
+  --alvo-marcar: 72px;   /* marcar canto */
+
+  /* Forma */
+  --raio: 6px;
+  --raio-folha: 14px;    /* só o topo das folhas inferiores */
+
+  /* Traço da planta, em px de tela (não muda com o zoom) */
+  --traco-parede: 5px;
+  --traco-cota: 1.5px;
+  --tracejado: 6 4;      /* sem calibrar; calibrada usa traço cheio */
+
+  /* Movimento */
+  --rapido: 120ms;
+  --normal: 220ms;
+  --curva: cubic-bezier(.2, .7, .2, 1);
+
+  /* Sobre a câmera: iguais nos dois temas */
+  --cam-fundo: rgb(12 14 16 / .84);
+  --cam-texto: #ffffff;
+  --cam-texto-2: #d5dadc;
+  --cam-contorno: #0c0e10;    /* todo traço claro sobre a imagem leva este contorno */
+  --cam-marca: #ffcb2e;
+  --cam-sobre-marca: #17170f;
+  --cam-alerta: #ffb4a8;
+}
+
+/* Tema claro */
+:root {
+  color-scheme: light;
+  --fundo: #edefed;
+  --superficie: #ffffff;
+  --superficie-2: #e2e6e3;
+  --tinta: #15191b;
+  --tinta-2: #4b5458;
+  --linha: #c5cbc8;          /* divisória decorativa */
+  --contorno: #727c80;       /* borda de campo e controle, 3:1 */
+  --acao: #1c47c9;
+  --acao-pressao: #1538a3;
+  --sobre-acao: #ffffff;
+  --acao-suave: #dfe6fb;
+  --trena: #ffcb2e;
+  --sobre-trena: #17170f;
+  --erro: #b3261e;
+  --erro-suave: #fbe4e1;
+  --veu: rgb(12 14 16 / .5);
+}
+
+/* Tema escuro: os dois blocos têm de ficar iguais. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema="claro"]) {
+    color-scheme: dark;
+    --fundo: #141716;
+    --superficie: #1f2423;
+    --superficie-2: #2c3231;
+    --tinta: #f1f4f2;
+    --tinta-2: #b0b9b6;
+    --linha: #3b4341;
+    --contorno: #84908c;
+    --acao: #a3bbff;
+    --acao-pressao: #c2d2ff;
+    --sobre-acao: #0b1a4a;
+    --acao-suave: #263157;
+    --trena: #ffcb2e;
+    --sobre-trena: #17170f;
+    --erro: #ffb4a8;
+    --erro-suave: #4a211d;
+    --veu: rgb(0 0 0 / .62);
+  }
+}
+:root[data-tema="escuro"] {
+  color-scheme: dark;
+  --fundo: #141716;
+  --superficie: #1f2423;
+  --superficie-2: #2c3231;
+  --tinta: #f1f4f2;
+  --tinta-2: #b0b9b6;
+  --linha: #3b4341;
+  --contorno: #84908c;
+  --acao: #a3bbff;
+  --acao-pressao: #c2d2ff;
+  --sobre-acao: #0b1a4a;
+  --acao-suave: #263157;
+  --trena: #ffcb2e;
+  --sobre-trena: #17170f;
+  --erro: #ffb4a8;
+  --erro-suave: #4a211d;
+  --veu: rgb(0 0 0 / .62);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --rapido: 0ms; --normal: 0ms; }
+}
