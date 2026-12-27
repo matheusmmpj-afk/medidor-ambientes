@@ -1,7 +1,7 @@
 // O lugar visto por uma ou duas fotos: áreas que são a mesma coisa viram uma só, e um valor digitado
 // em qualquer foto vale para as duas. Não mexe na tela.
 import { ErroDeMedida } from '../nucleo/erros.js';
-import { apoiar, encostar, endireitar } from '../nucleo/endireitar.js';
+import { apoiar, completar, encostar, endireitar } from '../nucleo/endireitar.js';
 import { contornoDaFoto } from '../nucleo/foto.js';
 import { agruparPisos, camera, inverter, levar, somarPiso } from '../nucleo/juntar.js';
 import { criarVista } from '../nucleo/vista.js';
@@ -88,8 +88,19 @@ export function calcular(t) {
   const alto = tem ? Math.exp(vistas[0].x[2]) : 1.6; // sem valor nenhum serve só para desenhar
   const metros = (q) => ({ x: q.x * alto, y: q.y * alto });
   const noChao = (m) => m.r.pontos.map((p) => cams[m.foto].piso(p)).filter(Boolean).map((q) => metros(comum(t, m.foto, q)));
+  const completados = new Set();
+  const visto = (g, m) => {
+    const ps = noChao(m);
+    const { width, height } = fotos[m.foto].foto;
+    const borda = m.r.pontos.map((p) => p.x < 6 || p.y < 6 || p.x > width - 6 || p.y > height - 6);
+    if (m.r.aMao || ps.length !== borda.length) return ps;
+    const outros = t.grupos.filter((o) => o !== g && o.tipo === 'piso').flatMap((o) => o.membros).map(noChao);
+    const inteiro = completar(ps, metros(comum(t, m.foto, { x: 0, y: 0 })), borda, outros);
+    if (inteiro !== ps) completados.add(g);
+    return inteiro;
+  };
   const cru = (g) => {
-    const partes = g.membros.map((m) => ({ m, foto: m.foto, pontos: noChao(m) }));
+    const partes = g.membros.map((m) => ({ m, foto: m.foto, pontos: visto(g, m) }));
     const aMao = partes.find((p) => p.m.r.aMao); // o que a pessoa acertou vale como está
     if (!aMao) return endireitar(somarPiso(partes));
     return aMao.m.r.cortada ? somarPiso(partes.map((p) => (p === aMao ? p : { ...p, pontos: endireitar(p.pontos) }))) : aMao.pontos;
@@ -114,6 +125,8 @@ export function calcular(t) {
   };
   return {
     vistas, problema, area, contorno,
+    /** Um pedaço deste piso estava escondido e foi completado em linha reta. */
+    completado: (g) => { contorno(g); return completados.has(g); },
     /** Só acusa uma medida quando há outra para desconfiar dela. */
     combina(f, v) {
       const i = sabidas(f).indexOf(v);

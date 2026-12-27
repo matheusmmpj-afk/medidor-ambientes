@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { areaDoPoligono } from '../../nucleo/contorno.js';
-import { apoiar, encostar, endireitar } from '../../nucleo/endireitar.js';
+import { apoiar, completar, encostar, endireitar } from '../../nucleo/endireitar.js';
 import { perto } from './ajuda.js';
 
 const P = (l) => l.map(([x, y]) => ({ x, y }));
@@ -17,6 +17,17 @@ test('retângulo serrilhado, com objeto no canto e ponta vazada, volta a ter 4 l
   const r = endireitar(serrar(ps, 0.02));
   assert.equal(r.length, 4);
   [0, 0, 5, 5].forEach((v, i) => perto(caixa(r)[i], v, 0.12));
+});
+test('recanto atrás de um pilar é completado e fica no desenho', () => {
+  // De (0, 5) a quina em (4.3, 0.2) tapa parte do recanto de 1,6 x 0,8 m; o corte vem em dois pedaços.
+  const ps = P([[1, 0.2], [4.3, 0.2], [5.2, -0.4], [5.9, -0.6], [5.9, 5], [1, 5]]);
+  const olho = { x: 0, y: 5 };
+  const r = endireitar(completar(ps, olho));
+  assert.equal(r.length, 6);
+  perto(areaDoPoligono(r), 4.9 * 4.8 + 1.6 * 0.8, 0.2);
+  assert.equal(completar(ps, { x: 5, y: 9 }), ps, 'corte que não segue a linha de visão não é sombra');
+  assert.equal(completar(ps, olho, ps.map(() => true)), ps, 'beira da foto não é sombra');
+  assert.equal(completar(ps, olho, [], [P([[4.3, -1], [5.8, -1], [5.8, -0.1], [4.3, -0.1]])]), ps, 'não invade o piso vizinho');
 });
 test('"L" de verdade continua "L", nos dois sentidos de volta', () => {
   const ps = P([[0, 0], [1.3, 0], [1.3, 5], [0.45, 5], [0.45, 2.1], [0, 2.1]]);

@@ -1,6 +1,6 @@
 // Contorno serrilhado do piso -> desenho limpo, com lados retos no esquadro do lugar.
 // Os eixos x e y já são os das paredes (cenario.js). Metros.
-import { areaDoPoligono } from './contorno.js';
+import { areaDoPoligono, simplificar } from './contorno.js';
 
 const CELULA = 0.04;
 function dentro(x, y, ps) {
@@ -69,6 +69,31 @@ function meio(partes) {
 }
 const cantos = (l) => l.map((a, i) => { const b = l.at(i - 1); return a.eixo === 'x' ? { x: a.em, y: b.em } : { x: b.em, y: a.em }; });
 
+/**
+ * Piso que termina na linha de visão continua atrás do que tapa (um pilar, uma quina): completa o canto
+ * em linha reta. `olho`: onde a câmera estava, no desenho. `borda[i]`: o ponto i está na beira da foto.
+ * `outros`: pisos vizinhos, que não são invadidos. Devolve o mesmo `ps` quando não há o que completar.
+ */
+export function completar(ps, olho, borda = [], outros = []) {
+  const fica = simplificar(ps, 0.2);
+  const saida = [];
+  let mudou = false;
+  fica.forEach((i, k) => {
+    const j = fica[(k + 1) % fica.length];
+    const [a, b] = [ps[i], ps[j]];
+    const [dx, dy] = [b.x - a.x, b.y - a.y];
+    const tam = Math.hypot(dx, dy);
+    const [vx, vy] = [(a.x + b.x) / 2 - olho.x, (a.y + b.y) / 2 - olho.y];
+    const [rente, torto] = [Math.abs(dx * vy - dy * vx) / (tam * Math.hypot(vx, vy)), Math.min(Math.abs(dx), Math.abs(dy)) / tam];
+    const canto = [{ x: a.x, y: b.y }, { x: b.x, y: a.y }].find((c) => !dentro((a.x + b.x + c.x) / 3, (a.y + b.y + c.y) / 3, ps));
+    const vale = tam > 0.6 && rente < 0.35 && torto > 0.26 && Math.abs(dx * dy) / 2 < 1.5 && !(borda[i] && borda[j]) && canto
+      && !outros.some((o) => dentro((a.x + b.x + canto.x) / 3, (a.y + b.y + canto.y) / 3, o));
+    if (vale) { saida.push(a, canto); mudou = true; return; }
+    for (let q = i; q !== j; q = (q + 1) % ps.length) saida.push(ps[q]);
+  });
+  return mudou ? saida : ps;
+}
+
 /** Área que está num desenho e não no outro. */
 export function diferenca(a, b) {
   const { w, h, m, x0, y0 } = malha([...a, ...b], 0.05);
@@ -90,7 +115,7 @@ export function endireitar(ps) {
   g = espalhar(espalhar(g, r, 1), r, 0); // tapa recuos estreitos
   g = espalhar(espalhar(g, r, 0), r, 1); // corta pontas estreitas
   const l = lados(g);
-  const teto = Math.min(1.2, Math.max(0.12, 0.05 * total));
+  const teto = Math.min(0.7, Math.max(0.12, 0.05 * total)); // recanto de 1 m x 70 cm já é piso para comprar
   while (l.length > 4) {
     const n = l.length;
     const ps2 = cantos(l);

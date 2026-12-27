@@ -348,6 +348,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       return [
         h('h2', null, a ? `${g.nome}: ${m2(a.valor)}` : g.nome),
         g.membros.every((m) => m.r.cortada) && h('p.apoio', null, 'A foto corta esta área. Só entra a parte que aparece.'),
+        g.tipo === 'piso' && contas.completado(g) && h('p.apoio', null, 'Um pedaço estava escondido na foto e foi completado em linha reta. Confira esse canto.'),
         h('div.fichas', null, sugestoes.map((s) => h('button', { onclick: () => { nome.entrada.value = s; } }, s))),
         h('form.pilha', { onsubmit: ok, novalidate: true }, nome,
           h('label.marca', null, conta, h('span', null, 'Contar e salvar esta área')),
