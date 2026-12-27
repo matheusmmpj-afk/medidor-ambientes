@@ -157,16 +157,22 @@ export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, a
     }
   }
 
+  function lerTeto(o, d) {
+    const c = medicao.cantos[0];
+    const [dx, dy] = [c.x - o.x, c.y + o.z];
+    const longe = Math.hypot(dx, dy);
+    const direcao = { x: d.x, y: -d.z, z: d.y };
+    const plana = Math.hypot(direcao.x, direcao.y);
+    return {
+      virado: plana > 0.05 && longe > 0.05 && (dx * direcao.x + dy * direcao.y) / (longe * plana) < Math.cos(Math.PI / 12),
+      altura: longe > 0.05 ? alturaNaVertical(direcao, o.y - piso, longe) : null,
+    };
+  }
+
   function ler(o, d, y, t) {
     const leitura = { ponto: null, distancia: null, erro: null, firme: false, motivo: null, altura: null, virado: false };
     if (medicao.fase === 'teto') {
-      const c = medicao.cantos[0];
-      const [dx, dy] = [c.x - o.x, c.y + o.z];
-      const longe = Math.hypot(dx, dy);
-      const direcao = { x: d.x, y: -d.z, z: d.y };
-      const plana = Math.hypot(direcao.x, direcao.y);
-      leitura.virado = plana > 0.05 && longe > 0.05 && (dx * direcao.x + dy * direcao.y) / (longe * plana) < Math.cos(Math.PI / 12);
-      if (longe > 0.05) leitura.altura = alturaNaVertical(direcao, o.y - piso, longe);
+      Object.assign(leitura, lerTeto(o, d));
       alturas = leitura.altura == null || leitura.virado ? [] : [...alturas.filter((a) => t - a.t < JANELA), { v: leitura.altura, t }];
       const v = alturas.map((a) => a.v);
       leitura.firme = v.length > 3 && t - alturas[0].t > JANELA * 0.6 && Math.max(...v) - Math.min(...v) < 0.06;
@@ -191,6 +197,27 @@ export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, a
     leitura.firme = recentes.length > 3 && t - recentes[0].t > JANELA * 0.6 && balanco < Math.max(0.03, leitura.distancia * 0.02);
     leitura.ponto = leitura.firme ? meio : q;
     return leitura;
+  }
+
+  /** Leitura de um toque: vale o que está sob o dedo naquele instante, sem esperar firmar. */
+  function lerToque(o, d) {
+    const leitura = { ponto: null, distancia: null, erro: null, firme: true, motivo: null, altura: null, virado: false };
+    if (medicao.fase === 'teto') return { ...leitura, ...lerTeto(o, d) };
+    const p = o.y > piso ? raioNoPlano(o, d, piso) : null;
+    if (!p) return { ...leitura, motivo: -d.y < Math.sin(DESCIDA_MINIMA) ? 'horizonte' : 'longe' };
+    return { ...leitura, ponto: naPlanta(p), distancia: Math.hypot(p.x - o.x, p.z - o.z) };
+  }
+
+  /** Direção, no mundo, do que aparece no ponto (x, y) da tela. */
+  function direcaoDaTela(vista, x, y) {
+    const P = vista.projectionMatrix;
+    const m = vista.transform.matrix;
+    const [W, H] = [raiz.clientWidth || innerWidth, raiz.clientHeight || innerHeight];
+    const a = ((x / W) * 2 - 1 + P[8]) / P[0];
+    const b = (1 - (y / H) * 2 + P[9]) / P[5];
+    const v = [0, 1, 2].map((i) => m[i] * a + m[4 + i] * b - m[8 + i]);
+    const n = Math.hypot(...v);
+    return { x: v[0] / n, y: v[1] / n, z: v[2] / n };
   }
 
   function corrigirPelasAncoras(quadro) {
@@ -235,7 +262,17 @@ export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, a
     acharPiso(y, o.y, t);
     if (piso == null) { medicao.atualizar(null); porPlaca(medicao.placa, null, 0); return; }
     corrigirPelasAncoras(q);
-    medicao.atualizar(ler(o, d, y, t));
+    const [olho] = pose.views;
+    const origem = { x: olho.transform.matrix[12], y: olho.transform.matrix[13], z: olho.transform.matrix[14] };
+    medicao.lerEm = (x, alto) => lerToque(origem, direcaoDaTela(olho, x, alto));
+    const alvo = medicao.alvo();
+    if (alvo) {
+      const l = medicao.lerEm(...alvo);
+      medicao.anotar(l);
+      recentes = [];
+      alturas = [];
+      medicao.atualizar(l);
+    } else medicao.atualizar(ler(o, d, y, t));
 
     const [W, H] = [raiz.clientWidth || innerWidth, raiz.clientHeight || innerHeight];
     let placa = null;
@@ -243,7 +280,7 @@ export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, a
       const v = vista.transform.inverse.matrix;
       const P = vista.projectionMatrix;
       const cena = montarCena(medicao, {
-        W, H,
+        W, H, centro: alvo,
         camera: (p) => {
           const [x, alto, z] = [p.x, piso + (p.z ?? 0), -p.y];
           return [v[0] * x + v[4] * alto + v[8] * z + v[12], v[1] * x + v[5] * alto + v[9] * z + v[13], -(v[2] * x + v[6] * alto + v[10] * z + v[14])];

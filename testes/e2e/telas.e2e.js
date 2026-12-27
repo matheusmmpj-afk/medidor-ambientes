@@ -1,5 +1,6 @@
 // Projetos, digitação, planta, medidas, materiais, exportação, cópia, falha de gravação e offline.
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { readFile, readdir } from 'node:fs/promises';
 import { abaDe, abrir, banco, caso, chromium, criarManual, espera, fim, servir } from './base.js';
 
@@ -468,7 +469,7 @@ await caso('todo arquivo do app está na lista do modo offline', async () => {
   const lista = await readFile(new URL('sw.js', raiz), 'utf8');
   for (const pasta of ['app', 'nucleo']) {
     for (const f of await readdir(new URL(pasta, raiz), { recursive: true, withFileTypes: true })) {
-      if (f.isFile()) { const nome = `${f.parentPath}/${f.name}`.split('/ambientes/').at(-1).replace('//', '/'); assert.ok(lista.includes(`'${nome}'`), nome); }
+      if (f.isFile()) { const nome = `${f.parentPath}/${f.name}`.replaceAll('//', '/').slice(fileURLToPath(raiz).length); assert.ok(lista.includes(`'${nome}'`), nome); }
     }
   }
 });

@@ -35,10 +35,14 @@ export function montarCena(m, { camera, tela, W, H, centro = null }) {
 
   const { cantos } = m;
   const guia = l.ponto;
-  cantos.forEach((p, i) => { if (i) linha(cantos[i - 1], p, MARCA, 4); });
+  const arrastando = Boolean(m.dedo?.pego);
+  // Na conferência o canto 1 some: com a marca em cima, a pessoa tocaria na marca e não no canto.
+  const volta = m.fase === 'volta';
+  m.telaCantos = cantos.map(visivel);
+  cantos.forEach((p, i) => { if (i && !(volta && i === 1)) linha(cantos[i - 1], p, MARCA, 4); });
   if (m.fase === 'teto') linha(cantos.at(-1), cantos[0], MARCA, 4);
 
-  if ((m.fase === 'cantos' || m.fase === 'volta') && cantos.length && guia) {
+  if ((m.fase === 'cantos' || m.fase === 'volta') && cantos.length && guia && !arrastando) {
     const a = cantos.at(-1);
     linha(a, guia, BRANCO, 3, true);
     const vistos = [];
@@ -65,7 +69,10 @@ export function montarCena(m, { camera, tela, W, H, centro = null }) {
     const c = visivel({ ...p, z: l.altura * 0.75 });
     if (c) placa = { texto: m.leu.firstChild.textContent, x: c[0] + 60, y: c[1] };
   }
-  cantos.forEach((p, i) => { const c = visivel(p); if (c) disco(c, i === 0 && m.fase === 'volta' ? 19 : 14, MARCA, String(i + 1)); });
+  cantos.forEach((p, i) => {
+    const c = m.telaCantos[i];
+    if (c && !(volta && i === 0) && !(arrastando && i === m.dedo.perto)) disco(c, 14, MARCA, String(i + 1));
+  });
 
   // Retículo: anel deitado no piso na AR; cruz no centro na mira e no teto.
   if (m.ar && m.fase !== 'teto') {

@@ -212,7 +212,7 @@ await caso('AR: planta em L, desfazer, fechamento, pé-direito e pedido só do n
     await p.olhar(...c);
     await espera(80);
     if (i === 3) {
-      await pronto(p);
+      await espera(400); // o círculo fica amarelo quando firma
       await foto(p, 'ar-canto4');
       // O retículo amarelo (firme) está desenhado em volta do centro da tela.
       const amarelos = await p.evaluate(() => new Promise((ok) => {
@@ -259,7 +259,7 @@ await caso('AR: planta em L, desfazer, fechamento, pé-direito e pedido só do n
   await p.context().close();
 });
 
-await caso('AR: o balanço do próprio toque não perde a marca, mas uma varrida não marca', async () => {
+await caso('AR: o botão usa o ponto firme de antes do balanço, ou o atual se a mira já saiu dali', async () => {
   const p = await abrirAR();
   await p.olhar(...SALA[0]);
   await titulo(p, 'Piso encontrado');
@@ -269,21 +269,118 @@ await caso('AR: o balanço do próprio toque não perde a marca, mas uma varrida
     const { camera: c, dir } = window.__xr;
     window.__xr.dir = { ...dir, x: dir.x + d };
     await quadros(3);
-    const estado = document.querySelector('#mar').getAttribute('aria-disabled');
     document.querySelector('#mar').click();
-    return { estado, cantos: JSON.parse(localStorage.getItem('medidor-rascunho') ?? 'null')?.cantos ?? [] };
+    return { cantos: JSON.parse(localStorage.getItem('medidor-rascunho') ?? 'null')?.cantos ?? [] };
   }, dx);
   const varrida = await toque(0.5);
-  assert.equal(varrida.estado, 'true');
-  assert.equal(varrida.cantos.length, 0, 'mira longe do ponto firme não marca');
+  assert.equal(varrida.cantos.length, 1);
+  assert.ok(varrida.cantos[0].x > SALA[0][0] + 0.3, 'longe do ponto firme vale onde o círculo está');
+  await p.locator('#des').click();
   await p.olhar(...SALA[0]);
   await espera(400);
   await pronto(p);
   const balanco = await toque(0.05);
-  assert.equal(balanco.estado, 'true', 'o balanço tira a firmeza');
   assert.equal(balanco.cantos.length, 1, 'vale o ponto firme de antes do toque');
   perto(balanco.cantos[0].x, SALA[0][0], 0.01, 'x do canto');
   perto(balanco.cantos[0].y, SALA[0][1], 0.01, 'y do canto');
+  await p.context().close();
+});
+
+/** Onde um ponto da planta (z acima do piso) aparece na tela, pela câmera do dublê. */
+const naTela = (p, x, y, z = 0) => p.evaluate(([px, py, pz]) => {
+  const X = window.__xr;
+  const { camera: c, dir: f } = X;
+  const n = Math.hypot(f.x, f.z);
+  const d = [-f.z / n, 0, f.x / n];
+  const u = [d[1] * f.z - d[2] * f.y, d[2] * f.x - d[0] * f.z, d[0] * f.y - d[1] * f.x];
+  const v = [px - c.x, X.piso + pz - c.y, -py - c.z];
+  const e = (a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2];
+  const frente = e([f.x, f.y, f.z]);
+  const h = innerHeight / innerWidth;
+  return [((2.2 * e(d)) / frente + 1) / 2 * innerWidth, (1 - (2.2 / h) * e(u) / frente) / 2 * innerHeight];
+}, [x, y, z]);
+
+await caso('AR: tocar no canto marca fora do centro, em qualquer ponto da imagem', async () => {
+  const p = await abrirAR();
+  await titulo(p, 'Piso encontrado');
+  const fora = [[0.25, 0.1], [-0.2, 0.15], [0.2, -0.2], [-0.25, 0], [0.1, 0.25], [0, -0.25]];
+  const tocarEm = async (x, y, z = 0) => { const q = await naTela(p, x, y, z); await p.mouse.click(...q); return q; };
+  for (const [i, c] of L.entries()) {
+    await p.olhar(c[0] + fora[i][0], c[1] + fora[i][1], 0, [c[0] * 0.4, c[1] * 0.4]);
+    await espera(80);
+    const q = await tocarEm(...c);
+    assert.ok(Math.hypot(q[0] - 195, q[1] - 422) > 20, `toque ${i} longe do centro: ${q}`);
+    assert.equal((await visto(p)).length, i + 1, `canto ${i + 1}`);
+    if (i === 3) await foto(p, 'toque-canto4');
+  }
+  (await visto(p)).forEach((c, i) => { perto(c.x, L[i][0], 0.02, `x ${i + 1}`); perto(c.y, L[i][1], 0.02, `y ${i + 1}`); });
+  await p.olhar(L[0][0] + 0.2, L[0][1] + 0.1);
+  await espera(80);
+  await tocarEm(...L[0]); // tocar no canto 1 fecha
+  await titulo(p, 'Volte ao canto 1');
+  await foto(p, 'toque-volta');
+  await tocarEm(L[0][0], L[0][1] + 0.04);
+  await titulo(p, 'Agora o pé-direito');
+  await p.olhar(L[0][0], L[0][1], 2.5);
+  await espera(80);
+  await tocarEm(...L[0], 2.7);
+  await p.waitForSelector('#desenho svg');
+  const [a] = (await banco(p)).ambientes;
+  perto(a.peDireito, 2.7, 0.02, 'pé-direito');
+  perto(a.fecho, 0.04, 0.01, 'fechamento');
+  perto(areaDe(a.cantos), 3.2 * 2.6 + 1.8 * 1.2, 0.1, 'área');
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+await caso('AR: segurar põe o alvo acima do dedo; canto marcado pode ser arrastado; toque ruim explica', async () => {
+  const p = await abrirAR();
+  await titulo(p, 'Piso encontrado');
+  await p.olhar(-0.8, -1.3);
+  await espera(80);
+  const q = await naTela(p, -1, -1.5);
+  await p.mouse.move(q[0], q[1] + 72); // o alvo fica 72 px acima
+  await p.mouse.down();
+  await espera(450);
+  assert.match(await p.locator('.aviso').innerText(), /acima do dedo/);
+  await foto(p, 'toque-segurando');
+  assert.equal(await visto(p).catch(() => []).then((v) => v.length), 0, 'só marca ao soltar');
+  await p.mouse.up();
+  let [c] = await visto(p);
+  perto(c.x, -1, 0.02, 'x'); perto(c.y, -1.5, 0.02, 'y');
+  await p.waitForFunction(() => window.__xr.ancoras.length === 1);
+  // arrastar o canto 1 para 20 cm ao lado
+  const de = await naTela(p, -1, -1.5);
+  const ate = await naTela(p, -0.8, -1.5);
+  await p.mouse.move(...de);
+  await p.mouse.down();
+  await p.mouse.move(ate[0], ate[1] + 72, { steps: 5 });
+  await espera(250);
+  assert.match(await p.locator('.aviso').innerText(), /Ajustando o canto 1/);
+  await p.mouse.up();
+  const v = await visto(p);
+  assert.equal(v.length, 1, 'arrastar não cria canto');
+  perto(v[0].x, -0.8, 0.02, 'x novo'); perto(v[0].y, -1.5, 0.02, 'y novo');
+  await p.waitForFunction(() => window.__xr.ancoras.length === 1);
+  await espera(100);
+  // toque colado no canto anterior e toque acima do horizonte
+  await p.mouse.click(ate[0] + 3, ate[1] + 3);
+  await titulo(p, 'Ainda está no canto 1');
+  await p.olhar(-1, 8, 0, [-1, 0]);
+  await espera(80);
+  await p.mouse.click(195, 160);
+  await titulo(p, 'Toque no piso');
+  assert.equal((await visto(p)).length, 1);
+  // perder a posição com o dedo na tela não marca nem estraga
+  await p.olhar(0.5, -1.4);
+  await espera(80);
+  await p.mouse.move(195, 420);
+  await p.mouse.down();
+  await p.evaluate(() => { window.__xr.perdido = true; });
+  await titulo(p, 'Perdi a posição');
+  await p.mouse.up();
+  assert.equal((await visto(p)).length, 1);
+  assert.deepEqual(p.erros, []);
   await p.context().close();
 });
 

@@ -108,7 +108,8 @@ a.b{text-decoration:none}
 /* camera */
 #camera{position:fixed;inset:0;background:#000;color:var(--cam-texto);z-index:3;overflow:hidden}
 .painel{position:absolute;inset:0;pointer-events:none}
-.painel button{pointer-events:auto}
+.painel button,.painel .cb,.painel .aviso{pointer-events:auto}
+.zona{position:absolute;inset:0;pointer-events:auto;touch-action:none;user-select:none;-webkit-user-select:none}
 #camera video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* Realidade aumentada: por trás dos botões só pode haver a câmera. */
 :root.em-ar,.em-ar body{background:transparent}

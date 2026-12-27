@@ -58,7 +58,7 @@ export function preparo() {
       ar ? figuraAR() : figuraMira(cota),
       ar ? h('ul.lista', null,
         item('cubo', 'Acenda a luz e chegue perto de cada canto. Piso liso ou escuro demora mais a ser reconhecido.'),
-        item('alvo', 'Ande pelo cômodo e marque os cantos em ordem, sempre no piso.'))
+        item('alvo', 'Ande pelo cômodo e toque na tela em cima de cada canto do piso, em ordem. Segure o dedo para ajustar.'))
         : [h('div', null, h('h2', { id: 'ha' }, 'Altura do celular até o piso'),
           h('p.apoio', null, 'Não é a sua altura. Se der, confira com a trena: 5 cm de erro aqui mudam tudo em cerca de 4%.'),
           h('div.passo', null,
