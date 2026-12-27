@@ -4,6 +4,25 @@ import { $, h, ic } from './base.js';
 
 let atual = null;
 
+/**
+ * Folha aberta ao soltar o dedo: o navegador ainda manda o clique daquele toque, e ele cai na folha nova.
+ * Sem isto ela fecha na hora (parece toque fora) ou aperta o botão que nasceu embaixo do dedo.
+ */
+const RESTO_MS = 500;
+function semCliqueHerdado(el) {
+  const aberta = performance.now();
+  let tocou = false;
+  const ao = new AbortController();
+  const ouvir = (tipo, fazer) => el.addEventListener(tipo, fazer, { capture: true, signal: ao.signal });
+  ouvir('pointerdown', () => { tocou = true; });
+  ouvir('click', (e) => {
+    if (tocou || !e.detail || performance.now() - aberta > RESTO_MS) return; // detail 0: teclado ou leitor de tela
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  });
+  return () => ao.abort();
+}
+
 export function fecharFolha() {
   atual?.fechar();
 }
@@ -19,10 +38,12 @@ export function abrirFolha(montar, { raiz = null, aoFechar, sair = 'Cancelar', c
   let dialogo;
   let veu;
   let fechado = false;
+  let parar;
   const fechar = () => {
     if (fechado) return;
     fechado = true;
     atual = null;
+    parar?.();
     if (raiz) {
       for (const f of raiz.children) f.inert = false;
       veu.remove();
@@ -45,6 +66,7 @@ export function abrirFolha(montar, { raiz = null, aoFechar, sair = 'Cancelar', c
     veu.addEventListener('beforexrselect', (e) => e.preventDefault());
     for (const f of raiz.children) f.inert = true;
     raiz.append(veu);
+    parar = semCliqueHerdado(veu);
     dialogo.focus();
   } else {
     dialogo = $('#folha');
@@ -54,6 +76,7 @@ export function abrirFolha(montar, { raiz = null, aoFechar, sair = 'Cancelar', c
     dialogo.onclose = () => { if (!dialogo.open) fechar(); };
     dialogo.onclick = (e) => { if (e.target === dialogo && e.clientY < dialogo.getBoundingClientRect().top) fechar(); };
     dialogo.showModal();
+    parar = semCliqueHerdado(dialogo);
   }
   return { fechar, el: dialogo };
 }

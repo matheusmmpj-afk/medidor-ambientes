@@ -304,7 +304,7 @@ await caso('AR: tocar no canto marca fora do centro, em qualquer ponto da imagem
   const p = await abrirAR();
   await titulo(p, 'Piso encontrado');
   const fora = [[0.25, 0.1], [-0.2, 0.15], [0.2, -0.2], [-0.25, 0], [0.1, 0.25], [0, -0.25]];
-  const tocarEm = async (x, y, z = 0) => { const q = await naTela(p, x, y, z); await p.mouse.click(...q); return q; };
+  const tocarEm = async (x, y, z = 0) => { const q = await naTela(p, x, y, z); await p.touchscreen.tap(...q); return q; };
   for (const [i, c] of L.entries()) {
     await p.olhar(c[0] + fora[i][0], c[1] + fora[i][1], 0, [c[0] * 0.4, c[1] * 0.4]);
     await espera(80);
@@ -368,11 +368,11 @@ await caso('AR: segurar põe o alvo acima do dedo; canto marcado pode ser arrast
   await p.waitForFunction(() => window.__xr.ancoras.length === 1);
   await espera(100);
   // toque colado no canto anterior e toque acima do horizonte
-  await p.mouse.click(ate[0] + 3, ate[1] + 3);
+  await p.touchscreen.tap(ate[0] + 3, ate[1] + 3);
   await titulo(p, 'Ainda está no canto 1');
   await p.olhar(-1, 8, 0, [-1, 0]);
   await espera(80);
-  await p.mouse.click(195, 160);
+  await p.touchscreen.tap(195, 160);
   await titulo(p, 'Toque no piso');
   assert.equal((await visto(p)).length, 1);
   // perder a posição com o dedo na tela não marca nem estraga
@@ -399,7 +399,7 @@ async function abrirTipo(nome) {
     const X = window.__xr;
     X.olhar({ x: c[0], y: X.piso + 1.45, z: -c[1] }, { x: a[0], y: X.piso + a[2], z: -a[1] });
   }, [[x, y, z], de]);
-  p.tocar = async (x, y, z = 0) => p.mouse.click(...await naTela(p, x, y, z));
+  p.tocar = async (x, y, z = 0) => p.touchscreen.tap(...await naTela(p, x, y, z));
   return p;
 }
 

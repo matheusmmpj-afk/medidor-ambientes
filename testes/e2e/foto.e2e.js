@@ -59,7 +59,7 @@ async function lugar(p, [x, y]) {
   const k = Math.min(c.width / W, c.height / H);
   return [c.x + (c.width - W * k) / 2 + x * k, c.y + (c.height - H * k) / 2 + y * k];
 }
-const tocar = async (p, ponto) => p.mouse.click(...await lugar(p, ponto));
+const tocar = async (p, ponto) => p.touchscreen.tap(...await lugar(p, ponto));
 const leitura = (p) => p.locator('.leitura').innerText();
 const guia = (p) => p.locator('.guia').innerText();
 
@@ -116,7 +116,7 @@ await caso('foto: folha A4, segurar com lupa, arrastar, desfazer e contorno', as
   const c = await p.locator('#tela-foto').boundingBox();
   const k = Math.min(c.width / W, c.height / H) * 5;
   const m = [(FOLHA[0][0] + FOLHA[2][0]) / 2, (FOLHA[0][1] + FOLHA[2][1]) / 2];
-  for (const f of FOLHA) await p.mouse.click(meio[0] + (f[0] - m[0]) * k, meio[1] + (f[1] - m[1]) * k);
+  for (const f of FOLHA) await p.touchscreen.tap(meio[0] + (f[0] - m[0]) * k, meio[1] + (f[1] - m[1]) * k);
   assert.match(await guia(p), /Os lados estão certos/);
   await foto(p, 'foto-folha');
   await p.getByRole('button', { name: 'Usar esta referência' }).click();
@@ -378,6 +378,43 @@ await caso('duas fotos: juntam sozinhas, um valor vale para as duas, 3D e salvar
   assert.equal(r.length, 1);
   const xs = r[0].cantos.map((q) => q.x); const ys = r[0].cantos.map((q) => q.y);
   assert.ok(r[0].cantos.length >= 4 && Math.max(...xs) > 2.5 && Math.max(...ys) > 2.5);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+await caso('dedo: a folha aberta pelo toque continua aberta, na foto, no 3D e na planta; tocar fora fecha', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url);
+  await primeira(p);
+  const folha = p.locator('#folha[open]');
+  // o clique do próprio toque chega depois do pointerup: espera por ele antes de olhar
+  const abre = async (x, y, qual) => {
+    await p.touchscreen.tap(x, y);
+    await espera(400);
+    assert.equal(await folha.count(), 1, `${qual}: a folha fechou sozinha`);
+  };
+  const fora = async (qual) => {
+    await p.touchscreen.tap(195, 20);
+    await espera(400);
+    assert.equal(await folha.count(), 0, `${qual}: tocar fora fecha`);
+  };
+  await abre(...await lugar(p, chao(4.5, 5, 1.1)), 'altura do muro');
+  await fora('foto');
+  await abre(...await lugar(p, [(PORTAO[0][0] + PORTAO[1][0]) / 2, (PORTAO[0][1] + PORTAO[1][1]) / 2]), 'largura do portão');
+  await p.getByLabel('Valor real (m)').fill('2,5');
+  await p.getByRole('button', { name: 'Usar esta medida' }).tap();
+  await p.getByRole('button', { name: '3D', exact: true }).tap();
+  const c = await p.locator('#tela-3d').boundingBox();
+  await abre(c.x + c.width / 2, c.y + c.height / 2, 'área no 3D');
+  await fora('3D');
+  await p.getByRole('button', { name: 'Salvar' }).tap();
+  const cantos = p.locator('#desenho [data-canto]');
+  await p.locator('.prancha a').first().tap(); // duas áreas salvas: vai para o início
+  await p.waitForSelector('#desenho svg');
+  await espera(400); // a planta se redesenha ao acertar o tamanho
+  const q = await cantos.first().boundingBox();
+  await abre(q.x + q.width / 2, q.y + q.height / 2, 'canto da planta');
+  await fora('planta');
   assert.deepEqual(p.erros, []);
   await p.context().close();
 });
