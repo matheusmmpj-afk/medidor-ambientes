@@ -48,7 +48,7 @@ export function montarCena(m, { camera, tela, W, H, centro = null }) {
     const vistos = [];
     for (let i = 0; i <= 40; i++) {
       const p = visivel({ x: a.x + ((guia.x - a.x) * i) / 40, y: a.y + ((guia.y - a.y) * i) / 40 });
-      if (p && p[0] > 0 && p[0] < W && p[1] > 96 && p[1] < H - 240) vistos.push(p);
+      if (p && p[0] > 0 && p[0] < W && p[1] > 96 && p[1] < H - (m.ar ? 150 : 240)) vistos.push(p);
     }
     const meio = vistos[vistos.length >> 1];
     if (vistos.length > 4 && Math.hypot(meio[0] - W / 2, meio[1] - H / 2) > 50) placa = { texto: m.leu.firstChild.textContent, x: meio[0], y: meio[1] };

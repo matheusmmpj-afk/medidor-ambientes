@@ -311,7 +311,11 @@ await caso('AR: tocar no canto marca fora do centro, em qualquer ponto da imagem
     const q = await tocarEm(...c);
     assert.ok(Math.hypot(q[0] - 195, q[1] - 422) > 20, `toque ${i} longe do centro: ${q}`);
     assert.equal((await visto(p)).length, i + 1, `canto ${i + 1}`);
-    if (i === 3) await foto(p, 'toque-canto4');
+    if (i === 3) {
+      await foto(p, 'toque-canto4');
+      const { height } = await p.locator('.cb').boundingBox();
+      assert.ok(height <= 160, `painel com ${height} px cobre a câmera`);
+    }
   }
   (await visto(p)).forEach((c, i) => { perto(c.x, L[i][0], 0.02, `x ${i + 1}`); perto(c.y, L[i][1], 0.02, `y ${i + 1}`); });
   await p.olhar(L[0][0] + 0.2, L[0][1] + 0.1);

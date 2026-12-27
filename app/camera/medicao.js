@@ -65,7 +65,7 @@ export class Medicao {
       onpointerdown: (e) => this.encostar(e), onpointermove: (e) => this.mover(e),
       onpointerup: (e) => this.soltar(e), onpointercancel: () => this.largar(), oncontextmenu: (e) => e.preventDefault(),
     });
-    this.painel = h('section.painel', null, this.zona, this.placa,
+    this.painel = h(this.ar ? 'section.painel.compacto' : 'section.painel', null, this.zona, this.placa,
       h('div.ct', null, h('button.ic', { 'aria-label': 'Sair da medição', onclick: () => this.pedirSaida() }, ic('x')), this.aviso, extras),
       h('div.cb', null, h('div.le', null, this.mini, this.leu),
         h('div.ac', null, this.botaoDesfazer, this.botaoMarcar),
