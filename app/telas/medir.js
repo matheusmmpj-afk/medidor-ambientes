@@ -149,15 +149,24 @@ async function abrirCamera(modo, altura, rascunho, botao) {
 
 // ---------- gravação ----------
 /** Grava o ambiente novo e abre a planta. Se o banco falhar, a planta abre do mesmo jeito, com aviso. */
-export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cantos, peDireito, fecho = null, calibrado = false, margem = null }) {
+export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cantos, peDireito, fecho = null, calibrado = false, margem = null, nome = null, id = null, seguir = true }) {
   const agora = new Date().toISOString();
   const novo = {
     id: novoId(), projetoId: null, nome: 'Ambiente', criadoEm: agora, alteradoEm: agora, metodo: como, tipo: qual, cantos, peDireito,
     aberturas: [], calibrado, trena: null, fecho, margem, observacao: '', moveis: [],
   };
+  // Área da foto medida de novo: atualiza a mesma, com o nome, os móveis e as anotações que ela tinha.
+  const antiga = id && estado.projetos.flatMap((p) => p.ambientes).find((a) => a.id === id);
+  if (antiga) {
+    Object.assign(novo, { ...antiga, nome: nome ?? antiga.nome, cantos, margem, alteradoEm: agora, calibrado: false, trena: null });
+    salvar(Object.assign(antiga, novo));
+    if (seguir) ir(`a/${novo.id}/planta`);
+    return novo.id;
+  }
   const nomear = (lista) => {
     const usados = new Set(lista.map((a) => a.nome));
-    const base = qual === 'parede' ? 'Parede' : qual === 'area' ? 'Área' : 'Ambiente';
+    if (nome && !usados.has(nome)) { novo.nome = nome; return; }
+    const base = nome ?? (qual === 'parede' ? 'Parede' : qual === 'area' ? 'Área' : 'Ambiente');
     let i = lista.length + 1;
     while (usados.has(`${base} ${i}`)) i += 1;
     novo.nome = `${base} ${i}`;
@@ -182,8 +191,9 @@ export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cant
     salvar(novo);
     avisarFalha(erro);
   }
-  prefs.gravar('batizar', novo.id);
-  ir(`a/${novo.id}/planta`);
+  if (!nome) prefs.gravar('batizar', novo.id);
+  if (seguir) ir(`a/${novo.id}/planta`);
+  return novo.id;
 }
 
 // ---------- digitar ----------

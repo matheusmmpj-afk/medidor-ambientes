@@ -67,6 +67,11 @@ criarRegua(cantos, largura, altura, imprecisao, imagem) // uma das medidas pode 
 contornoDaFoto(regua, pontos)   // { cantos, margem }
 lerFocal35(buffer)              // lente do EXIF em mm, ou null
 
+// nucleo/vista.js — piso a partir de medidas soltas na foto
+criarVista(medidas, imagem, { retos, imprecisao, anterior })
+//   medidas: [{ tipo: 'altura' | 'piso', a, b, valor }]; na altura a é o pé e valor pode ser null (prumo)
+//   -> { ponto, distancia, area(pontos) -> { valor, erro }, medidas: [{ valor, combina }] }; serve em contornoDaFoto
+
 // nucleo/ar.js — coordenadas do WebXR, y para cima
 raioNoPlano(origem, direcao, alturaDoPiso, opcoes)    // {x,y,z} ou null; opcoes: { distanciaMaxima: 10 m, descidaMinima: 8° em rad }
 

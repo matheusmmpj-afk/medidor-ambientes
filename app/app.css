@@ -164,6 +164,18 @@ a.b{text-decoration:none}
 #tela-foto{position:absolute;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
 #tela-foto:focus-visible{outline:3px solid var(--acao);outline-offset:-3px}
 .leitura:empty{display:none}
+.passos{margin:var(--e4) 0 0;padding-left:1.4em;display:grid;gap:var(--e2)}
+.modos{display:grid;margin-bottom:var(--e2);grid-template-columns:1fr 1fr;padding:0 var(--margem);gap:var(--e2)}
+.modos button{min-height:44px;border:0;border-bottom:3px solid var(--linha);background:none;font:var(--t-rotulo)}
+.modos [aria-pressed=true]{border-color:var(--acao);color:var(--acao);font-weight:600}
+.itens{display:flex;gap:var(--e2);overflow-x:auto;margin:0 calc(-1*var(--margem));padding:2px var(--margem)}
+.itens:empty{display:none}
+.itens button{flex:none;min-height:44px;padding:0 var(--e3);border:1px solid var(--contorno);border-radius:var(--raio);background:none;font:var(--t-apoio);white-space:nowrap}
+.itens [aria-pressed=true]{border:2px solid var(--acao);font-weight:600}
+.itens .ruim{border-color:var(--erro);color:var(--erro)}
+.itens .fora{text-decoration:line-through}
+.marca{display:flex;align-items:center;gap:var(--e3);min-height:48px}
+.marca input{width:22px;height:22px;flex:none;accent-color:var(--acao)}
 .par.dupla{display:flex}
 .dupla .b{flex:1}
 .dupla .b[aria-disabled=true]{background:var(--linha);border-color:var(--linha);color:var(--tinta)}
