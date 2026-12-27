@@ -466,12 +466,17 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   return el;
 }
 
-/** A foto pequena, para o fundo desfocado: o CSS amplia. */
+/**
+ * A foto pequena e já desfocada, para o fundo: o CSS só amplia. Desfocar no CSS refaz a conta a cada quadro
+ * e rouba o processador do reconhecimento.
+ */
 export function miniatura(img) {
   const c = h('canvas');
   c.width = 48;
   c.height = Math.max(1, Math.round((48 * img.height) / img.width));
-  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const g = c.getContext('2d');
+  g.filter = 'blur(2.5px) saturate(1.1)';
+  g.drawImage(img, -6, -6, c.width + 12, c.height + 12); // sobra para a beira não clarear
   return c;
 }
 

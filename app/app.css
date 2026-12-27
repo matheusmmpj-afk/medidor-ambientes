@@ -92,7 +92,7 @@ button.fita .i{width:28px;height:28px}
 #tela-foto:focus-visible,#tela-3d:focus-visible{outline:3px solid var(--cam-marca);outline-offset:-3px}
 .sobre-imagem{background:#0c0e10;color:var(--cam-texto)}
 .cama{position:absolute;inset:0;overflow:hidden}
-.cama canvas{position:absolute;left:-20%;top:-20%;width:140%;height:140%;object-fit:cover;filter:blur(28px) saturate(1.1)}
+.cama canvas{position:absolute;left:-20%;top:-20%;width:140%;height:140%;object-fit:cover}
 .cama::after{content:"";position:absolute;inset:0;background:rgb(12 14 16 / .7)}
 .sobre-imagem>*:not(.cama){position:relative}
 .controles{display:flex;align-items:center;justify-content:space-between;gap:var(--e2);padding:calc(var(--e2) + var(--seguro-topo)) var(--e2) var(--e1);flex:none}
