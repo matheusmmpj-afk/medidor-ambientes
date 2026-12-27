@@ -166,7 +166,7 @@ export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cant
   const nomear = (lista) => {
     const usados = new Set(lista.map((a) => a.nome));
     if (nome && !usados.has(nome)) { novo.nome = nome; return; }
-    const base = nome ?? (qual === 'parede' ? 'Parede' : qual === 'area' ? 'Área' : 'Ambiente');
+    const base = nome ?? (qual === 'parede' ? 'Parede' : qual === 'area' ? 'Área' : qual === 'canteiro' ? 'Canteiro' : 'Ambiente');
     let i = lista.length + 1;
     while (usados.has(`${base} ${i}`)) i += 1;
     novo.nome = `${base} ${i}`;

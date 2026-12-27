@@ -13,6 +13,7 @@ const SETAS = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, 0.01]
 
 export function planta(acoes) {
   const { amb, mudar } = acoes;
+  const comParede = amb.tipo !== 'area' && amb.tipo !== 'canteiro';
   const frente = amb.tipo === 'parede'; // desenho de frente: y é altura, e o "móvel" é o armário
   let esc = null; // { W, H, k, ox, oy }
   let ultimas = []; // cotas do último desenho
@@ -31,8 +32,8 @@ export function planta(acoes) {
         ferramenta('movel', 'Armário', () => folhaMovel(null)),
         ferramenta('janela', 'Obstáculo', () => folhaMovel(null, { nome: 'Janela', l: 1.2, p: 1.2, y: 1 })),
       ] : [
-        amb.tipo !== 'area' && ferramenta('porta', 'Porta', () => folhaAbertura(null, 'porta')),
-        amb.tipo !== 'area' && ferramenta('janela', 'Janela', () => folhaAbertura(null, 'janela')),
+        comParede && ferramenta('porta', 'Porta', () => folhaAbertura(null, 'porta')),
+        comParede && ferramenta('janela', 'Janela', () => folhaAbertura(null, 'janela')),
         ferramenta('movel', 'Móvel', () => folhaMovel(null)),
       ],
       ferramenta('esq', 'Endireitar', folhaEndireitar)),

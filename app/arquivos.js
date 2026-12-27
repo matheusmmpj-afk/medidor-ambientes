@@ -2,7 +2,7 @@
 import { paraCSV, paraSVG } from '../nucleo/exportar.js';
 import * as materiais from '../nucleo/materiais.js';
 import { extensao, resumo } from '../nucleo/geometria.js';
-import { $, cm, h, ic, m2, metros, n, plural, recado, torrada } from './base.js';
+import { $, NOME_DA_AREA, cm, h, ic, m2, metros, n, plural, recado, torrada } from './base.js';
 import { abrirFolha, botaoFechar } from './folha.js';
 import { doProjeto, textoDaCopia } from './estado.js';
 import { faixaDaArea } from './faixa.js';
@@ -97,19 +97,19 @@ async function folhaImpressa(amb, projeto) {
     h('h2', null, 'Medidas'),
     linhas([
       amb.tipo === 'parede' && ['Largura × altura', `${metros(extensao(amb.cantos).largura, cal)} × ${metros(extensao(amb.cantos).altura, cal)}`],
-      [amb.tipo === 'parede' ? 'Área da parede' : 'Área do piso', m2(r.area) + (faixa ? ` (provável: de ${m2(faixa.menor)} a ${m2(faixa.maior)})` : '')],
+      [NOME_DA_AREA[amb.tipo] ?? 'Área do piso', m2(r.area) + (faixa ? ` (provável: de ${m2(faixa.menor)} a ${m2(faixa.maior)})` : '')],
       ['Perímetro', metros(r.perimetro, cal)],
       comodo && ['Pé-direito', amb.peDireito == null ? 'Não informado' : metros(amb.peDireito, cal)],
       comodo && r.areaParedeLiquida != null && ['Parede para pintar', m2(r.areaParedeLiquida) + (r.areaAberturas ? ` (${m2(r.areaParedeBruta)} menos ${m2(r.areaAberturas)} de porta e janela)` : '')],
       r.volume != null && ['Volume de ar', `${n(r.volume, 0)} m³`],
       amb.fecho != null && ['Diferença ao fechar os cantos', cm(amb.fecho)],
     ]),
-    h('h2', null, 'Materiais'),
+    amb.tipo !== 'canteiro' && [h('h2', null, 'Materiais'),
     linhas([
       tentar(() => { const x = materiais.piso({ area: r.area, perdaPct: p.perda, m2PorCaixa: p.caixa }); return [amb.tipo === 'parede' ? 'Revestimento' : 'Piso', `${plural(x.caixas, 'caixa', 'caixas')} de ${n(p.caixa, 2)} m² (${n(p.perda, 0)}% de perda)`]; }),
       r.areaParedeLiquida != null && tentar(() => { const x = materiais.tinta({ area: r.areaParedeLiquida, demaos: p.demaos, rendimento: p.rendimento, litrosPorLata: p.lata }); return ['Tinta', `${plural(x.latas, 'lata', 'latas')} de ${n(p.lata, 1)} L (${n(p.demaos, 0)} demãos)`]; }),
       r.rodape != null && tentar(() => { const x = materiais.rodape({ comprimento: r.rodape, perdaPct: p.perdaRodape, comprimentoBarra: p.barra }); return ['Rodapé', `${plural(x.barras, 'barra', 'barras')} de ${n(p.barra, 2)} m (${n(p.perdaRodape, 0)}% de perda)`]; }),
-    ]),
+    ])],
     amb.observacao && [h('h2', null, 'Observação'), h('p.obs', null, amb.observacao)]);
   return { el, soltar };
 }
@@ -153,7 +153,7 @@ export function folhaExportar(amb) {
           await navigator.share({
             files: [new File([await pngDe(amb)], `${nome}.png`, { type: 'image/png' })],
             title: amb.nome,
-            text: `${amb.nome}: ${m2(r.area)} de ${amb.tipo === 'parede' ? 'parede' : 'piso'}${amb.calibrado ? '' : `. ${AVISO_ESTIMATIVA}`}.`,
+            text: `${amb.nome}: ${m2(r.area)} de ${{ parede: 'parede', canteiro: 'canteiro' }[amb.tipo] ?? 'piso'}${amb.calibrado ? '' : `. ${AVISO_ESTIMATIVA}`}.`,
           });
         })),
         opcao('exp', 'PDF ou impressão', 'Planta com cotas, medidas, materiais e observação', faz(() => imprimir([amb], projeto.nome))),

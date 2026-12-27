@@ -14,7 +14,7 @@ Mede cômodo, área de piso (garagem, quintal) ou uma parede só, para ver se o 
 
 Medir por foto: o app reconhece piso, paredes, portão e vãos e põe as medidas em cima deles. Toque numa que você sabe, digite o valor, e as outras medidas e as áreas aparecem. O reconhecimento roda no celular (66 MB, baixados na primeira vez); licenças em `ia/LEIA-ME.txt`.
 
-Duas fotos: uma segunda foto do mesmo lugar, de outro canto, é encaixada na primeira pelas marcas do piso (ou por dois pontos que a pessoa mostra). O mesmo piso visto nas duas conta uma vez só, e um valor digitado vale para as duas. O contorno do piso é passado a limpo, com lados retos no esquadro das paredes, e a aba 3D mostra essa área com a medida de cada lado.
+Duas fotos: uma segunda foto do mesmo lugar, de outro canto, é encaixada na primeira pelas marcas do piso (ou por dois pontos que a pessoa mostra). O mesmo piso visto nas duas conta uma vez só, e um valor digitado vale para as duas. O contorno do piso é passado a limpo, com lados retos no esquadro das paredes, e a aba 3D mostra essa área com a medida de cada lado. Recorte do piso com plantas vira canteiro: tem área própria e não entra na conta de piso.
 
 Piso por foto, à mão: marque o que já sabe (altura do muro, largura do portão) e contorne só as áreas que quer medir.
 

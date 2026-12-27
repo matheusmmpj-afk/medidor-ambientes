@@ -49,7 +49,7 @@ export function materiais(acoes) {
   return h('section.tela', null,
     topo(amb.nome, '#/', acoes.exportar(), acoes.menu()),
     h('div.rola.pilha', null, !amb.calibrado && convite(amb, acoes.mudar),
-      bloco('piso', amb.tipo === 'parede' ? 'Revestimento' : 'Piso', [['perda', 'Perda (%)'], ['caixa', 'm² por caixa']], () => {
+      amb.tipo === 'canteiro' ? h('section.mat', null, h('h2', null, 'Canteiro'), h('p.apoio', null, `${m2(r.area)} de canteiro. Não entra na conta de piso.`)) : bloco('piso', amb.tipo === 'parede' ? 'Revestimento' : 'Piso', [['perda', 'Perda (%)'], ['caixa', 'm² por caixa']], () => {
         const conta = (a) => piso({ area: a, perdaPct: p.perda, m2PorCaixa: p.caixa });
         const x = conta(r.area);
         let detalhe = `${m2(x.areaComPerda)} com a perda incluída`;
@@ -59,7 +59,7 @@ export function materiais(acoes) {
         }
         return { comprar: plural(x.caixas, 'caixa', 'caixas'), detalhe };
       }),
-      amb.tipo === 'area' ? null : r.areaParedeLiquida == null
+      amb.tipo === 'area' || amb.tipo === 'canteiro' ? null : r.areaParedeLiquida == null
         ? h('section.mat', null, h('h2', null, 'Tinta'), h('p.apoio', null, 'Informe o pé-direito para calcular a área das paredes.'),
           h('button.b.dois.menor', { onclick: () => folhaPeDireito(acoes) }, 'Informar o pé-direito'))
         : bloco('tinta', 'Tinta', [['demaos', 'Demãos'], ['rendimento', 'm² por litro'], ['lata', 'Litros por lata']], () => {

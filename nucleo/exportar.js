@@ -3,7 +3,7 @@ import { ErroDeMedida, exigirPositivo } from './erros.js';
 import { areaComSinal, distanciaAoSegmento, extensao, paredes, resumo, validarAberturas } from './geometria.js';
 import { cantosDoMovel, validarMoveis } from './moveis.js';
 
-const TIPOS = { comodo: 'Cômodo', area: 'Área de piso', parede: 'Parede' };
+const TIPOS = { comodo: 'Cômodo', area: 'Área de piso', parede: 'Parede', canteiro: 'Canteiro' };
 const METODOS = { mira: 'Mira', ar: 'Realidade aumentada', manual: 'Manual', foto: 'Foto' };
 
 /** 2 casas e vírgula decimal. Desconhecido (null) vira vazio, nunca zero. */
@@ -25,7 +25,7 @@ export function paraCSV(ambientes) {
   const linhas = [[
     'Ambiente', 'Método', 'Calibrado', 'Área do piso (m²)', 'Perímetro (m)', 'Pé-direito (m)',
     'Parede bruta (m²)', 'Aberturas (m²)', 'Parede líquida (m²)', 'Volume (m³)', 'Rodapé (m)',
-    'Portas', 'Janelas', 'Observação', 'Tipo', 'Largura da parede (m)', 'Altura da parede (m)',
+    'Portas', 'Janelas', 'Observação', 'Tipo', 'Largura da parede (m)', 'Altura da parede (m)', 'Área do canteiro (m²)',
   ].map(celula)];
   for (const a of ambientes) {
     const r = resumo(a);
@@ -36,6 +36,7 @@ export function paraCSV(ambientes) {
       decimal(r.areaAberturas), decimal(r.areaParedeLiquida), decimal(r.volume), decimal(r.rodape),
       contar('porta'), contar('janela'), celula(a.observacao), celula(TIPOS[a.tipo ?? 'comodo']),
       ...(a.tipo === 'parede' ? [decimal(extensao(a.cantos).largura), decimal(extensao(a.cantos).altura)] : ['', '']),
+      decimal(a.tipo === 'canteiro' ? r.area : null),
     ]);
   }
   return `\uFEFF${linhas.map((l) => l.join(';')).join('\r\n')}\r\n`;

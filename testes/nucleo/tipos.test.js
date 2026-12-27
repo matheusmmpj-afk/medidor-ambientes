@@ -30,7 +30,7 @@ test('tipo: guarda, completa o antigo e recusa desconhecido', () => {
 });
 test('exporta parede sem chamar a área de piso', () => {
   const linha = paraCSV([parede]).split('\r\n')[1];
-  assert.equal(linha, '"X";"Realidade aumentada";"Não";;11,20;;7,80;0,00;7,80;;;0;0;"";"Parede";3,00;2,60');
+  assert.equal(linha, '"X";"Realidade aumentada";"Não";;11,20;;7,80;0,00;7,80;;;0;0;"";"Parede";3,00;2,60;');
   assert.match(paraSVG(parede), /7,80 m²/);
 });
 test('armário na parede: cabe justo e não cabe com 1 cm a mais', () => {

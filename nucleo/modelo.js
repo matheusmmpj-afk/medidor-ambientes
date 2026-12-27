@@ -7,7 +7,7 @@ import { validarMoveis } from './moveis.js';
 export const FORMATO_COPIA = 'medidor-ambientes';
 export const VERSAO_COPIA = 1;
 const METODOS = ['mira', 'ar', 'manual', 'foto'];
-const TIPOS = ['comodo', 'area', 'parede'];
+const TIPOS = ['comodo', 'area', 'parede', 'canteiro'];
 const OBSERVACAO_MAXIMA = 5000;
 
 export function novoId() {

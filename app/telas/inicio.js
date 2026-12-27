@@ -60,14 +60,14 @@ function retomar() {
 
 function bloco(item) {
   const { projeto, ambientes } = item;
-  const total = ambientes.reduce((t, a) => t + (a.tipo === 'parede' ? 0 : area(a.cantos)), 0);
-  const soParede = ambientes.every((a) => a.tipo === 'parede');
+  const total = ambientes.reduce((t, a) => t + (a.tipo === 'parede' || a.tipo === 'canteiro' ? 0 : area(a.cantos)), 0);
+  const semPiso = ambientes.every((a) => a.tipo === 'parede') ? 'só paredes' : ambientes.every((a) => a.tipo === 'canteiro') ? 'só canteiro' : total ? '' : 'só paredes e canteiros';
   const cerca = ambientes.some((a) => !a.calibrado) ? 'cerca de ' : '';
   return h('section.bloco', { 'data-projeto': projeto.id },
     h('div.projeto', null,
       h('button.nome', { onclick: () => folhaProjeto(item), 'aria-label': `${projeto.nome}. Renomear ou excluir` },
         h('h2', null, projeto.nome),
-        h('span.apoio', null, ambientes.length ? `${plural(ambientes.length, 'ambiente', 'ambientes')}, ${soParede ? 'só paredes' : `${cerca}${n(total, 0)} m² de piso`}` : 'Nenhum ambiente ainda')),
+        h('span.apoio', null, ambientes.length ? `${plural(ambientes.length, 'ambiente', 'ambientes')}, ${semPiso || `${cerca}${n(total, 0)} m² de piso`}` : 'Nenhum ambiente ainda')),
       ambientes.length > 0 && botaoIcone('exp', `Exportar ${projeto.nome}`, () => folhaExportarProjeto(item))),
     ambientes.length > 0 && h('div.prancha', { 'data-id': projeto.id }));
 }

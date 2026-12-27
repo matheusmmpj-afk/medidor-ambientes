@@ -359,7 +359,7 @@ export function extensao(cantos) {
 /**
  * Sem pé-direito, áreas de parede e volume são null (desconhecidos), nunca zero.
  * `area` é sempre a área do desenho. Tipo 'area' (garagem, quintal) não tem parede, volume nem rodapé;
- * tipo 'parede' não tem piso, e a área do desenho é a da própria parede.
+ * tipo 'canteiro' é igual, mas também não conta como piso; tipo 'parede' não tem piso, e a área do desenho é a da própria parede.
  */
 export function resumo(ambiente) {
   const cantos = validarCantos(ambiente?.cantos);
@@ -369,10 +369,10 @@ export function resumo(ambiente) {
 
   const total = area(cantos);
   const contorno = perimetro(cantos);
-  if (ambiente.tipo === 'area' || ambiente.tipo === 'parede') {
+  if (['area', 'parede', 'canteiro'].includes(ambiente.tipo)) {
     const parede = ambiente.tipo === 'parede' ? total : null;
     return {
-      area: total, areaPiso: parede === null ? total : null, perimetro: contorno,
+      area: total, areaPiso: ambiente.tipo === 'area' ? total : null, perimetro: contorno,
       areaParedeBruta: parede, areaAberturas: 0, areaParedeLiquida: parede, volume: null, rodape: null,
     };
   }

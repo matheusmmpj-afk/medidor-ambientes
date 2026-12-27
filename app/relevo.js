@@ -47,7 +47,7 @@ export function relevo({ cena, textos, aoTocar, olhar: o }) {
     g.setTransform(r, 0, 0, r, 0, 0);
     g.fillStyle = FUNDO; g.fillRect(0, 0, W, H);
     g.lineJoin = 'round';
-    const pisos = c.pisos.map((p, i) => ({ ...p, tela: p.pontos.map(naTela), cor: PISOS[i % PISOS.length] }));
+    const pisos = c.pisos.map((p, i) => ({ ...p, tela: p.pontos.map(naTela), cor: p.g.tipo === 'canteiro' ? '#6f9a5b' : PISOS[i % PISOS.length] }));
     for (const p of pisos) { traco(p.tela); g.fillStyle = p.cor; g.fill(); }
     // Só as paredes do fundo, vistas de dentro; as da frente tapariam o piso.
     const longe = (p) => Math.hypot((p.a.x + p.b.x) / 2 - olho.x, (p.a.y + p.b.y) / 2 - olho.y);
@@ -61,13 +61,14 @@ export function relevo({ cena, textos, aoTocar, olhar: o }) {
     for (const p of [...pisos].sort((a, b) => a.g.conta - b.g.conta)) {
       traco(p.tela);
       g.strokeStyle = ESCURO; g.lineWidth = 6; g.stroke();
-      g.strokeStyle = p.g.conta ? '#ffcb2e' : '#ffffff'; g.lineWidth = 2.5; g.stroke();
+      g.strokeStyle = !p.g.conta ? '#ffffff' : p.g.tipo === 'canteiro' ? '#9be07a' : '#ffcb2e'; g.lineWidth = 2.5; g.stroke();
     }
     const postos = [];
     g.font = '600 15px Barlow, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (const { em, linhas } of textos()) {
       const [larg, alt] = [Math.max(...linhas.map((s) => g.measureText(s).width)) + 12, linhas.length * 18 + 6];
-      const q = em.map(naTela).find((p) => !postos.some((t) => Math.abs(t.x - p.x) < (t.larg + larg) / 2 + 2 && Math.abs(t.y - p.y) < (t.alt + alt) / 2 + 2));
+      const caber = (v, meio, fim) => Math.max(meio + 2, Math.min(fim - meio - 2, v)); // não corta na beira da tela
+      const q = em.map(naTela).map((p) => ({ x: caber(p.x, larg / 2, W), y: caber(p.y, alt / 2, H) })).find((p) => !postos.some((t) => Math.abs(t.x - p.x) < (t.larg + larg) / 2 + 2 && Math.abs(t.y - p.y) < (t.alt + alt) / 2 + 2));
       if (!q) continue;
       postos.push({ ...q, larg, alt });
       g.fillStyle = ESCURO; g.fillRect(q.x - larg / 2, q.y - alt / 2, larg, alt);

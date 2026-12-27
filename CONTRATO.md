@@ -24,7 +24,7 @@ Ambiente = {
   id, projetoId, nome, criadoEm, alteradoEm,        // datas ISO
   metodo: 'mira' | 'ar' | 'manual' | 'foto',
   margem: 0.04 | null,                               // só na foto: erro típico do pior lado, em metros
-  tipo: 'comodo' | 'area' | 'parede',                // 'comodo' se faltar; na parede os cantos são a vista de frente (y = altura)
+  tipo: 'comodo' | 'area' | 'parede' | 'canteiro',   // 'comodo' se faltar; canteiro é área que não conta como piso; na parede os cantos são a vista de frente (y = altura)
   cantos: [{ x, y }],                                // na ordem, sem repetir o primeiro
   peDireito: number | null,
   aberturas: [{ id, tipo: 'porta' | 'janela', parede, posicao, largura, altura, peitoril }],
@@ -79,7 +79,7 @@ camera(t, { largura, altura }) // -> { foto, piso, parede, projetar }, em altura
 agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno só
 
 // nucleo/endireitar.js — do contorno serrilhado ao desenho limpo, em metros
-endireitar(pontos); encostar(contornos); apoiar(paredes, contornos)
+completar(pontos, olho, borda, outros); recortes(pontos); endireitar(pontos); encostar(contornos); apoiar(paredes, contornos)
 
 // app/leitura.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
 

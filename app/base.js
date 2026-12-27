@@ -88,3 +88,4 @@ export function torrada(texto, acao) {
 
 /** Mensagem para a tela: as do núcleo já vêm prontas; as outras não ajudam a pessoa. */
 export const recado = (erro) => (erro?.name === 'ErroDeMedida' ? erro.message : 'Algo não funcionou. Tente de novo.');
+export const NOME_DA_AREA = { parede: 'Área da parede', canteiro: 'Área do canteiro' };

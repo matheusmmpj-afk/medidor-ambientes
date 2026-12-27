@@ -1,5 +1,5 @@
 import { extensao, resumo } from '../../nucleo/geometria.js';
-import { cm, digitado, h, m2, metros, n, num, recado } from '../base.js';
+import { NOME_DA_AREA, cm, digitado, h, m2, metros, n, num, recado } from '../base.js';
 import { faixaDaArea } from '../faixa.js';
 import { abrirFolha, botaoFechar, campo, linhaDeErro } from '../folha.js';
 import { abas, convite, topo } from './comum.js';
@@ -40,7 +40,7 @@ export function medidas(acoes) {
     topo(amb.nome, '#/', acoes.exportar(), acoes.menu()),
     h('div.rola.pilha', null,
       h('div', null,
-        h('p', null, amb.tipo === 'parede' ? 'Área da parede' : 'Área do piso'),
+        h('p', null, NOME_DA_AREA[amb.tipo] ?? 'Área do piso'),
         h('p.grande', { id: 'area' }, n(r.area, 1), ' ', h('small', null, 'm²')),
         faixa
           ? h('p', { id: 'faixa' }, `Faixa provável: de ${m2(faixa.menor)} a ${m2(faixa.maior)}. É uma referência, não uma garantia.`)
@@ -51,7 +51,7 @@ export function medidas(acoes) {
         linha('Largura', metros(extensao(amb.cantos).largura, cal)),
         linha('Altura', metros(extensao(amb.cantos).altura, cal)),
         linha('Contorno', metros(r.perimetro, cal)))
-      : amb.tipo === 'area' ? h('dl.linhas', null, linha('Contorno', metros(r.perimetro, cal)))
+      : amb.tipo === 'area' || amb.tipo === 'canteiro' ? h('dl.linhas', null, linha('Contorno', metros(r.perimetro, cal)))
       : h('dl.linhas', null,
         linha('Perímetro', metros(r.perimetro, cal)),
         amb.peDireito == null

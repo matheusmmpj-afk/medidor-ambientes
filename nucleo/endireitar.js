@@ -94,6 +94,22 @@ export function completar(ps, olho, borda = [], outros = []) {
   return mudou ? saida : ps;
 }
 
+/** Retângulos que faltam num contorno limpo, nas quinas para dentro: onde pode haver um canteiro. */
+export function recortes(ps) {
+  const volta = Math.sign(ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0));
+  const saida = [];
+  ps.forEach((v, i) => {
+    const [p, q] = [ps.at(i - 1), ps[(i + 1) % ps.length]];
+    const [ax, ay, bx, by] = [v.x - p.x, v.y - p.y, q.x - v.x, q.y - v.y];
+    if ((ax * by - ay * bx) * volta >= 0 || Math.abs(ax * bx + ay * by) > 1e-6) return; // só quina reta para dentro
+    const r = [v, q, { x: p.x + q.x - v.x, y: p.y + q.y - v.y }, p].map((c) => ({ ...c }));
+    const meio = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    if (dentro(meio.x, meio.y, ps) || saida.some((s) => Math.hypot(s.meio.x - meio.x, s.meio.y - meio.y) < 0.05)) return;
+    saida.push({ pontos: r, meio });
+  });
+  return saida;
+}
+
 /** Área que está num desenho e não no outro. */
 export function diferenca(a, b) {
   const { w, h, m, x0, y0 } = malha([...a, ...b], 0.05);
