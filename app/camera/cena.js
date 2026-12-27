@@ -2,7 +2,7 @@
 // aumentada, em WebGL. Todo traço claro leva contorno escuro para aparecer em qualquer piso.
 
 const PERTO = 0.08; // m: mais perto que isso, fora do campo
-const MARCA = '#ffcb2e';
+const MARCA = '#ffc71f';
 const BRANCO = '#ffffff';
 export const CONTORNO = '#0c0e10';
 
@@ -136,7 +136,7 @@ export function pintar2D(g, tracos) {
     g.stroke();
     g.fill();
     if (t.texto) {
-      g.fillStyle = '#17170f';
+      g.fillStyle = '#15181a';
       g.font = '600 17px Barlow, sans-serif';
       g.textAlign = 'center';
       g.textBaseline = 'middle';

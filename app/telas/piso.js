@@ -2,13 +2,13 @@
 import { ErroDeMedida } from '../../nucleo/erros.js';
 import { contornoDaFoto } from '../../nucleo/foto.js';
 import { criarVista } from '../../nucleo/vista.js';
-import { cm, digitado, h, m2, n, NBSP, num, recado, torrada } from '../base.js';
-import { abrirFolha, botaoFechar, campo, confirmar, linhaDeErro } from '../folha.js';
-import { quadro } from '../quadro.js';
-import { botaoIcone } from './comum.js';
+import { cm, digitado, h, m2, n, NBSP, num, recado, somar1, torrada } from '../base.js';
+import { abrirFolha, campo, campoDeMedida, confirmar, linhaDeErro } from '../folha.js';
+import { COR, quadro } from '../quadro.js';
+import { miniatura } from './auto.js';
+import { botaoIcone, valorDaFita } from './comum.js';
 import { guardarMedicao } from './medir.js';
 
-const COR = { sei: '#6ea8ff', ruim: '#ff8a7a', area: '#ffcb2e', outra: '#ffffff' };
 const OPCOES = [
   ['altura', 'Altura do muro'], ['altura', 'Altura do portão'], ['altura', 'Altura da porta'],
   ['piso', 'Largura do portão'], ['piso', 'Largura da calçada'], ['piso', 'Largura da garagem'],
@@ -61,9 +61,10 @@ export function marcarPiso(t, { largar, pronto }) {
   // ---------- partes da tela ----------
   const titulo = h('b');
   const texto = h('span');
-  const leitura = h('p.leitura', { role: 'status' });
-  const itens = h('div.itens');
-  const botoes = h('div.par.dupla');
+  const leitura = h('p.leitura.so-leitor', { role: 'status' });
+  const itens = h('div.itens.soltos');
+  const botoes = h('div.lado-a-lado');
+  const fita = h('div.fita.baixa', null, leitura);
   const modo = (qual, nome) => h('button', { onclick: () => { t.modo = qual; t.novo = null; mudou(false); } }, nome);
   const abaSei = modo('sei', '1. O que eu sei');
   const abaQuero = modo('quero', '2. O que medir');
@@ -106,10 +107,10 @@ export function marcarPiso(t, { largar, pronto }) {
   function pintar(d) {
     t.areas.forEach((a) => {
       if (a === area()) return;
-      d.contorno(a.pontos, COR.outra, a.pontos.length > 2, { larg: 1.5, fundo: a.conta && a.pontos.length > 2 ? 'rgba(255,255,255,.18)' : null });
+      d.contorno(a.pontos, COR.outra, a.pontos.length > 2, { larg: 1.5, tracejado: a.conta ? [] : [6, 4], fundo: a.conta && a.pontos.length > 2 ? 'rgb(255 255 255 / .12)' : null });
     });
     const { pontos } = area();
-    d.contorno(pontos, COR.area, pontos.length > 2, { larg: sei() ? 1.5 : 2.5, fundo: area().conta && pontos.length > 2 ? 'rgba(255,203,46,.22)' : null });
+    d.contorno(pontos, COR.conta, pontos.length > 2, { larg: sei() ? 1.5 : 2.5, fundo: area().conta && pontos.length > 2 ? 'rgb(255 199 31 / .13)' : null });
     if (!sei()) {
       pontos.forEach((p, i) => {
         if (i === pontos.length - 1 && pontos.length < 3) return;
@@ -117,13 +118,13 @@ export function marcarPiso(t, { largar, pronto }) {
         const m = vista?.distancia(p, r);
         if (m) d.etiqueta(p, r, `${n(m.valor)} m`, 46);
       });
-      pontos.forEach((p) => d.alca(p, COR.area));
+      pontos.forEach((p) => d.alca(p, COR.conta));
     }
     if (sei()) pintarMedidas(d);
     t.areas.forEach((a) => {
       const r = medir(a);
       if (!r || (sei() && a !== area())) return;
-      d.texto(meio(a.pontos), [a.nome, m2(r.valor)]);
+      d.texto(meio(a.pontos), [a.nome, m2(r.valor)], a === area() ? COR.conta : COR.outra);
     });
   }
   function pintarMedidas(d) {
@@ -131,7 +132,7 @@ export function marcarPiso(t, { largar, pronto }) {
       const cor = suspeita(i) ? COR.ruim : COR.sei;
       d.contorno([m.a, m.b], cor, false);
       [m.a, m.b].forEach((p) => d.alca(p, cor));
-      d.etiqueta(m.a, m.b, m.valor == null ? 'em pé' : `${n(m.valor)} m`, 0);
+      d.etiqueta(m.a, m.b, m.valor == null ? 'em pé' : `${n(m.valor)} m`, 0, cor);
     });
     if (t.novo?.a) { if (t.novo.b) d.contorno([t.novo.a, t.novo.b], COR.sei, false); d.alca(t.novo.a, COR.sei); if (t.novo.b) d.alca(t.novo.b, COR.sei); }
   }
@@ -167,6 +168,7 @@ export function marcarPiso(t, { largar, pronto }) {
       texto.textContent = poucas ? falta() : 'Vá para "O que medir". Se quiser errar menos, adicione outra medida.';
     }
     leitura.textContent = '';
+    fita.hidden = true;
     itens.replaceChildren(...t.medidas.map((m, i) => h(suspeita(i) ? 'button.ruim' : 'button', { onclick: () => folhaMedida(m, false) },
       `${m.nome}: ${m.valor == null ? 'só o prumo' : `${n(m.valor)}${NBSP}m`}`)));
     desf.setAttribute('aria-disabled', String(!t.medidas.length && !t.novo));
@@ -190,7 +192,8 @@ export function marcarPiso(t, { largar, pronto }) {
     if (r) frase = `${a.nome}: ${m2(r.valor)}, pode errar uns ${m2(Math.max(0.1, r.erro))}`;
     else if (vista && quantos === 2) { const l = vista.distancia(...a.pontos); if (l) frase = `Distância: ${n(l.valor)}${NBSP}m, pode errar uns ${cm(Math.max(0.01, l.erro))}`; }
     const soma = contadas().map(medir);
-    if (soma.length > 1 && !soma.includes(null)) frase += `. Total: ${m2(soma.reduce((s, x) => s + x.valor, 0))}`;
+    const total = soma.length && !soma.includes(null) ? somar1(soma.map((x) => x.valor)) : null;
+    if (soma.length > 1 && total != null) frase += `. Total: ${m2(total)}`;
     leitura.textContent = frase;
     itens.replaceChildren(...(t.areas.length > 1 || quantos > 2 ? t.areas : []).map((x, i) => {
       const v = medir(x);
@@ -201,11 +204,15 @@ export function marcarPiso(t, { largar, pronto }) {
       }, `${x.nome}${v ? ` ${m2(v.valor)}` : ''}${i === t.atual ? ' ⋯' : ''}`);
     }));
     desf.setAttribute('aria-disabled', String(!quantos));
-    const pode = Boolean(vista) && contadas().length > 0 && !soma.includes(null);
-    botoes.replaceChildren(
-      h('button.b.dois', { 'aria-disabled': String(quantos < 3), onclick: outraArea }, 'Outra área'),
-      h('button.b', { 'aria-disabled': String(!pode), onclick: concluir }, 'Concluir'),
-    );
+    const pode = Boolean(vista) && total != null;
+    botoes.replaceChildren(h('button.b.dois', { 'aria-disabled': String(quantos < 3), onclick: outraArea }, 'Outra área'));
+    while (leitura.nextSibling) leitura.nextSibling.remove();
+    fita.hidden = false;
+    fita.classList.toggle('enrolada', !pode);
+    const conta = pode ? valorDaFita(n(total, 1), 'm²', soma.some(incerta) ? 'Estimativa. Ponha mais uma medida.' : `de piso, pode errar uns ${m2(Math.max(0.1, soma.reduce((s, x) => s + x.erro, 0)))}`)
+      : h('p.falta', null, vista ? 'Nenhuma área fechada' : 'Falta uma medida', h('span', null, 'Os m² aparecem aqui.'));
+    conta.setAttribute('aria-hidden', 'true');
+    fita.append(conta, h('button.b', { 'aria-disabled': String(!pode), onclick: concluir }, 'Concluir'));
   }
 
   function outraArea() {
@@ -229,14 +236,13 @@ export function marcarPiso(t, { largar, pronto }) {
       h('h3', null, 'Em pé'), h('div.fichas', null, OPCOES.filter(([k]) => k === 'altura').map((o) => op(o, fechar))),
       h('h3', null, 'No piso'), h('div.fichas', null, OPCOES.filter(([k]) => k === 'piso').map((o) => op(o, fechar))),
       h('p.apoio', null, 'As duas pontas precisam aparecer na foto. O pé da altura e as larguras são sempre rentes ao piso.'),
-      botaoFechar(fechar),
     ]);
   }
 
   function folhaMedida(m, nova) {
     let resolvido = false;
     abrirFolha((fechar) => {
-      const valor = campo('Medida real (m)', m.valor ? digitado(m.valor) : '', { placeholder: m.tipo === 'altura' ? '2,80' : '3,00' });
+      const valor = campoDeMedida('Medida real (m)', m.valor ? digitado(m.valor) : '', { placeholder: m.tipo === 'altura' ? '2,80' : '3,00' });
       const erro = linhaDeErro();
       const gravar = (v) => {
         resolvido = true;
@@ -257,16 +263,15 @@ export function marcarPiso(t, { largar, pronto }) {
         h('form.pilha', { onsubmit: ok, novalidate: true }, valor, erro, h('button.b', { type: 'submit' }, 'Usar esta medida')),
         m.tipo === 'altura' && h('button.b.txt', { onclick: () => gravar(null) }, 'Não sei quanto mede, usar só como prumo'),
         !nova && h('button.b.txt', { onclick: () => { t.medidas.splice(t.medidas.indexOf(m), 1); fechar(); mudou(false); } }, 'Tirar esta medida'),
-        botaoFechar(fechar),
-      ].filter(Boolean);
+      ];
     }, { aoFechar: () => { if (nova && !resolvido && t.novo === m) { m.b = null; mudou(false); } } });
   }
 
   function folhaArea(a) {
     abrirFolha((fechar) => {
       const nome = campo('Nome', a.nome, { inputmode: 'text', maxlength: '60', autocapitalize: 'sentences' });
-      const conta = h('input', { type: 'checkbox', checked: a.conta });
-      const reto = h('input', { type: 'checkbox', checked: a.reto });
+      const conta = h('input', { type: 'checkbox', role: 'switch', checked: a.conta });
+      const reto = h('input', { type: 'checkbox', role: 'switch', checked: a.reto });
       const ok = (e) => {
         e?.preventDefault();
         a.nome = nome.entrada.value.trim() || a.nome;
@@ -277,10 +282,10 @@ export function marcarPiso(t, { largar, pronto }) {
       };
       return [
         h('h2', null, a.nome),
-        h('div.fichas', null, ['Concreto', 'Intertravado', 'Garagem', 'Calçada', 'Quintal'].map((s) => h('button', { onclick: () => { nome.entrada.value = s; } }, s))),
         h('form.pilha', { onsubmit: ok, novalidate: true }, nome,
-          h('label.marca', null, conta, h('span', null, 'Contar e salvar esta área')),
-          a.pontos.length === 4 && h('label.marca', null, reto, h('span', null, 'Os 4 cantos são de 90° (ajuda no cálculo)')),
+          h('div.fichas', null, ['Concreto', 'Intertravado', 'Garagem', 'Calçada', 'Quintal'].map((s) => h('button', { onclick: () => { nome.entrada.value = s; } }, s))),
+          h('label.marca', null, h('span', null, 'Contar e salvar esta área', h('small', null, 'Desligada, ela sai do total.')), conta),
+          a.pontos.length === 4 && h('label.marca', null, h('span', null, 'Os 4 cantos são de 90°', h('small', null, 'Ajuda no cálculo.')), reto),
           h('button.b', { type: 'submit' }, 'Salvar')),
         h('button.b.txt', { onclick: () => {
           t.areas.splice(t.areas.indexOf(a), 1);
@@ -288,7 +293,6 @@ export function marcarPiso(t, { largar, pronto }) {
           t.atual = Math.min(t.atual, t.areas.length - 1);
           fechar(); mudou(false);
         } }, 'Apagar esta área'),
-        botaoFechar(fechar),
       ];
     });
   }
@@ -315,11 +319,13 @@ export function marcarPiso(t, { largar, pronto }) {
     confirmar({ titulo: 'Trocar de foto?', texto: 'O que você marcou nesta foto será perdido.', sim: 'Trocar de foto', fazer: largar });
   };
 
-  const el = h('section.tela.marcar-foto', null,
-    h('header.topo', null, botaoIcone('v', 'Voltar e trocar de foto', sair), h('h1', { tabindex: '-1' }, 'Medir por foto'), desf),
-    h('div.modos', { role: 'group', 'aria-label': 'Etapas' }, abaSei, abaQuero),
+  const el = h('section.tela.marcar-foto.sobre-imagem', null,
+    h('div.cama', { 'aria-hidden': 'true' }, miniatura(img)),
+    h('header.controles', null, botaoIcone('v', 'Voltar e trocar de foto', sair),
+      h('div.modos.etapas', { role: 'group', 'aria-label': 'Etapas' }, abaSei, abaQuero), desf),
+    h('h1.so-leitor', { tabindex: '-1' }, 'Medir por foto'),
     h('div.guia', { role: 'status' }, titulo, texto), q.el,
-    h('div.pe.col', null, itens, leitura, botoes));
+    h('div.pe.sobre', null, itens, botoes), fita);
   el.aoMostrar = () => { mudou(false); q.iniciar(); };
   el.aoSair = q.parar;
   return el;

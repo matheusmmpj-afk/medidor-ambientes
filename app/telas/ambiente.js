@@ -3,7 +3,7 @@ import { h, ic, prefs, recado, torrada } from '../base.js';
 import { conferir, copiar, semLugar } from '../edicao.js';
 import { carregar, dados, esquecer, estado, gravarAgora, salvar } from '../estado.js';
 import { folhaExportar } from '../arquivos.js';
-import { abrirFolha, botaoFechar, confirmar } from '../folha.js';
+import { abrirFolha, confirmar } from '../folha.js';
 import { botaoIcone, folhaNome } from './comum.js';
 import { planta } from './planta.js';
 import { medidas } from './medidas.js';
@@ -97,8 +97,7 @@ export function telaAmbiente(id, aba) {
     h('div', null,
       h('button.op', { onclick: renomear }, ic('editar'), h('b', null, 'Renomear')),
       h('button.op', { onclick: excluir }, ic('lixo'), h('b', null, 'Excluir ambiente'))),
-    botaoFechar(fechar, 'Fechar'),
-  ]);
+  ], { sair: 'Fechar' });
 
   const acoes = {
     amb, mudar, desfazer,

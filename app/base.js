@@ -41,6 +41,8 @@ export const n = (v, casas = 2) => (v + 0).toLocaleString('pt-BR', {
 /** Comprimento: 1 casa quando é estimativa, 2 quando a planta está calibrada. */
 export const metros = (v, calibrado) => `${n(v, calibrado ? 2 : 1)}${NBSP}m`;
 export const m2 = (v) => `${n(v, 1)}${NBSP}m²`;
+/** Soma do que está escrito na tela: cada área já com 1 casa, para a conta à vista fechar. */
+export const somar1 = (valores) => valores.reduce((s, v) => s + Number(v.toFixed(1)), 0);
 export const cm = (v) => `${Math.round(v * 100)}${NBSP}cm`;
 export const plural = (q, um, varios) => `${n(q, 0)} ${q === 1 ? um : varios}`;
 
@@ -85,6 +87,17 @@ export function torrada(texto, acao) {
     acao && h('button', { onclick: () => { sumir(); acao.fazer(); } }, acao.texto)));
   relogio = setTimeout(sumir, acao ? 12000 : 4500);
 }
+
+/** O aviso fica logo acima da fita ou dos botões do rodapé, em qualquer tela. */
+export function assentarAviso() {
+  vigia.disconnect();
+  for (const e of $('.tela')?.children ?? []) vigia.observe(e);
+}
+const vigia = new ResizeObserver(() => {
+  const rodape = $('.tela>:is(.painel-base,.ferr,.pe,.pe-inicio,.fita,.abas):not([hidden])');
+  const alto = rodape ? innerHeight - rodape.getBoundingClientRect().top : 0;
+  $('#torrada').style.setProperty('--acima', `${Math.min(innerHeight / 2, Math.max(0, alto))}px`);
+});
 
 /** Mensagem para a tela: as do núcleo já vêm prontas; as outras não ajudam a pessoa. */
 export const recado = (erro) => (erro?.name === 'ErroDeMedida' ? erro.message : 'Algo não funcionou. Tente de novo.');

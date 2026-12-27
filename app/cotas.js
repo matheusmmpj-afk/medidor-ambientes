@@ -17,7 +17,7 @@ function caixa(c, u, w, h) {
   ]);
 }
 
-export function ateSegmento(p, [a, b]) {
+function ateSegmento(p, [a, b]) {
   const l = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 || 1;
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / l));
   return Math.hypot(p[0] - a[0] - t * (b[0] - a[0]), p[1] - a[1] - t * (b[1] - a[1]));
@@ -52,8 +52,8 @@ export function cotas(cantos, fora, textos, W, H, { antes = [], obstaculos = [] 
     const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
     const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
     let angulo = Math.atan2(u[1], u[0]) / GRAU;
-    if (angulo > 90.5) angulo -= 180;
-    if (angulo <= -89.5) angulo += 180;
+    if (angulo > 89.5) angulo -= 180; // em pé, lê-se de baixo para cima
+    if (angulo <= -90.5) angulo += 180;
     return {
       i, a, b, L, u, angulo, normal: [-u[1] * fora, u[0] * fora], texto: textos[i],
       largura: textos[i].length * 8 + 10, meio: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],

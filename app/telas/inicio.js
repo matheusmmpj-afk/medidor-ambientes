@@ -1,11 +1,12 @@
 // Início: projetos em blocos, cada um com os ambientes desenhados na mesma escala.
 import { area } from '../../nucleo/geometria.js';
 import { lerCopia } from '../../nucleo/modelo.js';
-import { h, ic, m2, n, plural, prefs, recado, s, torrada } from '../base.js';
+import { h, ic, m2, n, plural, prefs, recado, s, somar1, torrada } from '../base.js';
 import { baixarCopia, folhaExportarProjeto } from '../arquivos.js';
 import { carregar, dados, doProjeto, estado, gravarAgora } from '../estado.js';
-import { abrirFolha, botaoFechar, confirmar } from '../folha.js';
-import { botaoIcone, folhaNome, topo } from './comum.js';
+import { exemplo } from '../exemplo.js';
+import { abrirFolha, confirmar } from '../folha.js';
+import { botaoIcone, corDoAmbiente, folhaNome, opcao, topo } from './comum.js';
 import { metodoPreferido } from './medir.js';
 import { novaFoto } from './foto.js';
 
@@ -14,29 +15,38 @@ const redesenhar = () => window.dispatchEvent(new HashChangeEvent('hashchange'))
 export function inicio() {
   const menu = botaoIcone('menu', 'Mais opções', folhaMenu);
   const cabeca = topo('Medidor de Ambientes', null, menu);
+  const fita = (id) => h('button.fita', { onclick: () => fotoEm(id) }, ic('cam'), 'Medir por foto');
   if (!estado.projetos.length) {
-    return h('section.tela', null, cabeca, retomar(),
-      h('div.estado', null,
-        s('svg.g', { viewBox: '0 0 200 150', 'aria-hidden': 'true' },
-          s('path.traco', { d: 'M20 20h160v70h-70v45H20z' }), s('circle.ponto', { cx: 20, cy: 20, r: 8 })),
-        h('h2.titulo', null, 'Meça o primeiro ambiente'),
-        h('p', null, 'Um cômodo, uma garagem ou só uma parede para o armário. Tire uma foto, toque nos cantos e o app calcula medidas e material. Basta saber uma medida.')),
-      h('div.pe.col', null, h('button.b', { onclick: () => fotoEm(null) }, 'Medir por foto'),
-        h('button.b.dois', { onclick: () => medirEm(null) }, 'Medir com a câmera'),
-        h('a.b.txt', { href: '#/manual' }, 'Digitar as medidas')));
+    const maquete = exemplo(() => (maquete.el.clientHeight > 400 ? { topo: 64, base: 46, lados: 36 } : { topo: 60, base: 34, lados: 36 }));
+    const vazia = h('section.tela.vazio', null, cabeca,
+      h('div.cena', null, maquete.el, h('p.exemplo', null, 'Exemplo')), retomar(),
+      h('div.fala', null, h('h2', null, 'Tire uma foto, saiba os m²'),
+        h('p', null, 'Garagem, quarto, quintal ou uma parede. Você só precisa saber uma medida, como a altura do muro.')),
+      h('div.pe-inicio', null, h('div.outros-jeitos', null, h('button.b.txt', { onclick: () => medirEm(null) }, 'Medir com a câmera'),
+        h('a.b.txt', { href: '#/manual' }, 'Digitar as medidas'))), fita(null));
+    vazia.aoMostrar = maquete.iniciar;
+    vazia.aoSair = maquete.parar;
+    return vazia;
   }
-  const varios = estado.projetos.length > 1;
   const destino = doProjeto(prefs.ler('projeto')) ?? estado.projetos[0];
   const el = h('section.tela', null, cabeca, retomar(),
     h('div.rola', null, estado.projetos.map(bloco),
-      h('p.legenda', null, h('span', null, h('i.c'), 'Calibrado com trena'), h('span', null, h('i'), 'Só estimativa')),
-      h('p.apoio.curto', null, 'Todos na mesma escala. Toque para abrir.')),
-    h('div.pe.col', null,
-      varios && h('p.apoio.centro', null, 'Vai para ', h('b', null, destino.projeto.nome)),
-      h('button.b', { onclick: () => fotoEm(destino.projeto.id) }, 'Medir por foto'),
-      h('button.b.dois', { onclick: () => medirEm(destino.projeto.id) }, ic('mais'), 'Medir ambiente')));
+      h('p.legenda', null, h('span', null, h('i.c'), 'Conferido com trena'), h('span', null, h('i'), 'Estimativa'), h('span', null, h('i.q'), '1 m'))),
+    h('div.pe-inicio', null,
+      estado.projetos.length > 1 && h('p.apoio.centro', null, 'Vai para ', h('b', null, destino.projeto.nome)),
+      h('div.outros-jeitos', null, h('button.b.txt', { onclick: () => folhaOutroJeito(destino.projeto.id) }, 'Medir de outro jeito'))),
+    fita(destino.projeto.id));
   el.aoMostrar = () => desenharPranchas(el);
   return el;
+}
+
+function folhaOutroJeito(projetoId) {
+  abrirFolha((fechar) => [
+    h('h2', null, 'Medir de outro jeito'),
+    h('div', null,
+      opcao('cam', 'Medir com a câmera', 'Ande pelo lugar e marque cada canto', () => { fechar(); medirEm(projetoId); }),
+      opcao('trena', 'Digitar as medidas', 'Você já mediu com a trena', () => { fechar(); prefs.gravar('projeto', projetoId); location.hash = '#/manual'; })),
+  ]);
 }
 
 function medirEm(projetoId) {
@@ -60,15 +70,16 @@ function retomar() {
 
 function bloco(item) {
   const { projeto, ambientes } = item;
-  const total = ambientes.reduce((t, a) => t + (a.tipo === 'parede' || a.tipo === 'canteiro' ? 0 : area(a.cantos)), 0);
-  const semPiso = ambientes.every((a) => a.tipo === 'parede') ? 'só paredes' : ambientes.every((a) => a.tipo === 'canteiro') ? 'só canteiro' : total ? '' : 'só paredes e canteiros';
-  const cerca = ambientes.some((a) => !a.calibrado) ? 'cerca de ' : '';
+  const pisos = ambientes.filter((a) => a.tipo !== 'parede' && a.tipo !== 'canteiro');
+  const conferidos = ambientes.filter((a) => a.calibrado).length;
+  const situacao = [plural(ambientes.length, 'ambiente', 'ambientes'), !pisos.length && (ambientes.every((a) => a.tipo === 'parede') ? 'só paredes' : ambientes.every((a) => a.tipo === 'canteiro') ? 'só canteiro' : 'só paredes e canteiros'),
+    !conferidos ? 'estimativa' : conferidos === ambientes.length ? plural(conferidos, 'conferido', 'conferidos').replace(/^\d+ /, '') : plural(conferidos, 'conferido', 'conferidos')];
   return h('section.bloco', { 'data-projeto': projeto.id },
     h('div.projeto', null,
-      h('button.nome', { onclick: () => folhaProjeto(item), 'aria-label': `${projeto.nome}. Renomear ou excluir` },
-        h('h2', null, projeto.nome),
-        h('span.apoio', null, ambientes.length ? `${plural(ambientes.length, 'ambiente', 'ambientes')}, ${semPiso || `${cerca}${n(total, 0)} m² de piso`}` : 'Nenhum ambiente ainda')),
-      ambientes.length > 0 && botaoIcone('exp', `Exportar ${projeto.nome}`, () => folhaExportarProjeto(item))),
+      h('button.nome', { onclick: () => folhaProjeto(item), 'aria-label': `${projeto.nome}. Renomear, exportar ou excluir` },
+        h('h2', null, projeto.nome, ic('dir')),
+        h('span.apoio', null, ambientes.length ? situacao.filter(Boolean).join(', ') : 'Nenhum ambiente ainda')),
+      pisos.length > 0 && h('p.soma', null, h('span.so-leitor', null, 'Piso: '), n(somar1(pisos.map((a) => area(a.cantos))), 1), h('small', null, ' m²'))),
     ambientes.length > 0 && h('div.prancha', { 'data-id': projeto.id }));
 }
 
@@ -81,17 +92,17 @@ function desenharPranchas(raiz) {
     const ys = a.cantos.map((c) => c.y);
     return { x: Math.min(...xs), y: Math.max(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
   };
-  const W = areas[0].clientWidth;
+  const W = areas[0].clientWidth - 2 * parseFloat(getComputedStyle(areas[0]).paddingLeft);
   const VAO = 16;
   const todos = estado.projetos.flatMap((p) => p.ambientes);
   const maior = Math.max(...todos.map((a) => Math.max(caixa(a).w, caixa(a).h * 0.9)), 1);
   // Cabe a maior forma com folga ao lado; cômodo pequeno sozinho não vira um bloco gigante.
-  const k = Math.min((W * 0.58) / maior, 60);
+  const k = Math.min((W * 0.44) / maior, 60);
   for (const div of areas) {
     const { ambientes } = doProjeto(div.dataset.id);
     const partes = [];
-    let x = 2;
-    let y = 2;
+    let x = 0;
+    let y = 0;
     let alto = 0;
     for (const amb of ambientes) {
       const b = caixa(amb);
@@ -99,28 +110,31 @@ function desenharPranchas(raiz) {
       const alt = b.h * k;
       const fora = w < 104 || alt < 60;
       const texto = m2(area(amb.cantos));
-      const largo = fora ? Math.max(w, 96) : w;
-      const altura = Math.max(alt + (fora ? 44 : 0), 44);
-      if (x > 2 && x + largo > W - 2) { x = 2; y += alto + VAO; alto = 0; }
-      const pontos = amb.cantos.map((c) => `${x + (c.x - b.x) * k},${y + (b.y - c.y) * k}`).join(' ');
       const nome = amb.nome;
-      const cabem = Math.max(4, Math.floor((largo - (fora ? 0 : 18)) / 8.6));
+      const selo = amb.calibrado ? 34 : 0; // a fita de quem já foi conferido, ao lado do número
+      const largo = fora ? Math.max(w, Math.min(120, Math.max(nome.length * 8, texto.length * 10 + selo))) : w;
+      const altura = Math.max(alt + (fora ? 50 : 0), 44);
+      if (x > 0 && x + largo > W) { x = 0; y += alto + VAO; alto = 0; }
+      const pontos = amb.cantos.map((c) => `${x + (c.x - b.x) * k},${y + (b.y - c.y) * k}`).join(' ');
+      const cabem = Math.max(4, Math.floor((largo - (fora ? 0 : 18)) / 8));
       const curto = nome.length > cabem ? `${nome.slice(0, cabem - 1)}…` : nome;
       // Dentro da forma o texto fica junto da base; num L ela pode ser a parte estreita.
-      const [tx, ty] = fora ? [x, y + alt + 20] : lugarDoTexto(amb, b, k, x, y, Math.max(texto.length * 13, curto.length * 9));
-      partes.push(s(amb.calibrado ? 'a.cal' : 'a', {
+      const [tx, ty] = fora ? [x, y + alt + 20] : lugarDoTexto(amb, b, k, x, y, Math.max(texto.length * 10 + selo, curto.length * 8));
+      partes.push(s('a', {
         href: `#/a/${amb.id}/planta`,
-        class: [amb.calibrado && 'cal', fora && 'fora'].filter(Boolean).join(' ') || null,
-        'aria-label': `${nome}, ${texto.replace('m²', 'metros quadrados')}, ${amb.calibrado ? 'calibrado' : 'estimativa'}`,
+        class: [!amb.calibrado && 'est', !fora && 'dentro'].filter(Boolean).join(' ') || null,
+        'aria-label': `${nome}, ${texto.replace('m²', 'metros quadrados')}, ${amb.calibrado ? 'conferido com trena' : 'estimativa'}`,
       },
       s('rect.alvo', { x, y, width: largo, height: altura }),
-      s('polygon', { points: pontos }),
+      s('polygon', { points: pontos, fill: `var(${corDoAmbiente(amb)})` }),
       s('text', { x: tx, y: ty }, curto),
-      s('text.v', { x: tx, y: ty + (fora ? 19 : 28) }, texto)));
+      s('text.v', { x: tx, y: ty + 24 }, texto),
+      selo > 0 && s('g', { transform: `translate(${tx + texto.length * 9.5 + 4} ${ty + 10})` }, s('rect.fita-i', { width: 26, height: 14 }), s('path.trena-i', { d: 'M4 0v6M9 0v4M14 0v6M19 0v4' }))));
       x += largo + VAO;
       alto = Math.max(alto, altura);
     }
     const H = y + alto + 4;
+    div.style.setProperty('--metro', `${k}px`);
     div.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: 'group', 'aria-label': 'Ambientes' }, partes));
   }
 }
@@ -144,8 +158,6 @@ function lugarDoTexto(amb, b, k, x, y, largura) {
 }
 
 // ---------- folhas ----------
-const opcao = (icone, titulo, texto, fazer) => h('button.op', { onclick: fazer }, ic(icone),
-  h('span', null, h('b', null, titulo), texto && h('span.apoio', null, texto)));
 
 function novoProjeto() {
   folhaNome({
@@ -160,12 +172,14 @@ function novoProjeto() {
   });
 }
 
-function folhaProjeto({ projeto, ambientes }) {
+function folhaProjeto(item) {
+  const { projeto, ambientes } = item;
   abrirFolha((fechar) => [
     h('h2', null, projeto.nome),
     h('div', null,
-      opcao('mais', 'Medir por foto aqui', '', () => { fechar(); fotoEm(projeto.id); }),
-      opcao('mais', 'Medir ambiente aqui', '', () => { fechar(); medirEm(projeto.id); }),
+      opcao('cam', 'Medir por foto aqui', '', () => { fechar(); fotoEm(projeto.id); }),
+      opcao('mais', 'Medir de outro jeito aqui', '', () => folhaOutroJeito(projeto.id)),
+      ambientes.length > 0 && opcao('exp', 'Exportar projeto', 'PDF ou planilha', () => folhaExportarProjeto(item)),
       opcao('editar', 'Renomear', '', () => folhaNome({
         titulo: 'Renomear projeto',
         valor: projeto.nome,
@@ -179,8 +193,7 @@ function folhaProjeto({ projeto, ambientes }) {
           try { await gravarAgora(); await dados.excluirProjeto(projeto.id); await carregar(); redesenhar(); } catch (erro) { torrada(recado(erro)); }
         },
       }))),
-    botaoFechar(fechar, 'Fechar'),
-  ]);
+  ], { sair: 'Fechar' });
 }
 
 function folhaMenu() {
@@ -199,8 +212,7 @@ function folhaMenu() {
       })),
     h('p.apoio', null, 'Os dados ficam só neste aparelho. Limpar os dados do navegador apaga tudo: guarde uma cópia. Fonte Barlow, licença ',
       h('a', { href: 'app/fontes/LICENCA-OFL.txt' }, 'OFL 1.1'), '.'),
-    botaoFechar(fechar, 'Fechar'),
-  ]);
+  ], { sair: 'Fechar' });
 }
 
 function escolherCopia() {

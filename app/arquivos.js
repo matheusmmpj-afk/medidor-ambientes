@@ -2,10 +2,11 @@
 import { paraCSV, paraSVG } from '../nucleo/exportar.js';
 import * as materiais from '../nucleo/materiais.js';
 import { extensao, resumo } from '../nucleo/geometria.js';
-import { $, NOME_DA_AREA, cm, h, ic, m2, metros, n, plural, recado, torrada } from './base.js';
-import { abrirFolha, botaoFechar } from './folha.js';
+import { $, NOME_DA_AREA, cm, h, m2, metros, n, plural, recado, torrada } from './base.js';
+import { abrirFolha } from './folha.js';
 import { doProjeto, textoDaCopia } from './estado.js';
 import { faixaDaArea } from './faixa.js';
+import { opcao } from './telas/comum.js';
 import { parametros } from './telas/materiais.js';
 
 export const AVISO_ESTIMATIVA = 'Medidas estimadas, sem conferência com trena';
@@ -92,7 +93,7 @@ async function folhaImpressa(amb, projeto) {
   const el = h('section', null,
     h('h1', null, amb.nome),
     h('p', null, `${projeto}. ${METODO[amb.metodo]} em ${new Date(amb.criadoEm).toLocaleDateString('pt-BR')}. `,
-      cal ? 'Calibrado com trena.' : h('b', null, `${AVISO_ESTIMATIVA}.`)),
+      cal ? 'Conferido com a trena.' : h('b', null, `${AVISO_ESTIMATIVA}.`)),
     img,
     h('h2', null, 'Medidas'),
     linhas([
@@ -126,9 +127,6 @@ export async function imprimir(ambientes, projeto) {
 }
 
 // ---------- folhas ----------
-const opcao = (icone, titulo, texto, fazer) => h('button.op', { onclick: fazer }, ic(icone),
-  h('span', null, h('b', null, titulo), h('span.apoio', null, texto)));
-
 async function seguro(fazer) {
   try { await fazer(); } catch (erro) {
     if (erro?.name !== 'AbortError') torrada(erro?.name === 'ErroDeMedida' ? recado(erro) : 'Não consegui gerar o arquivo. Tente de novo.');
@@ -160,7 +158,6 @@ export function folhaExportar(amb) {
         opcao('janela', 'Imagem da planta (PNG)', 'Para mandar por mensagem', faz(async () => baixar(await pngDe(amb), `${nome}.png`))),
         opcao('editar', 'Desenho da planta (SVG)', 'Para abrir em programa de desenho', faz(() => baixar(new Blob([svgDe(amb)], { type: 'image/svg+xml' }), `${nome}.svg`))),
         opcao('trena', 'Planilha CSV', 'Uma linha por ambiente do projeto', faz(() => baixar(csvDe(lista), `${nomeDeArquivo(projeto.nome)}.csv`)))),
-      botaoFechar(fechar),
     ].filter(Boolean);
   });
 }
@@ -173,7 +170,6 @@ export function folhaExportarProjeto({ projeto, ambientes }) {
       h('div', null,
         opcao('exp', 'PDF ou impressão', 'Uma página por ambiente', faz(() => imprimir(ambientes, projeto.nome))),
         opcao('trena', 'Planilha CSV', 'Uma linha por ambiente', faz(() => baixar(csvDe(ambientes), `${nomeDeArquivo(projeto.nome)}.csv`)))),
-      botaoFechar(fechar),
     ];
   });
 }

@@ -45,7 +45,7 @@ async function aMao(p, qual) {
 }
 async function comecar(p) {
   await p.getByRole('button', { name: 'Medir por foto' }).click();
-  await aMao(p, 'Parede, à mão');
+  await aMao(p, 'Parede à mão');
   await p.waitForSelector('text=O que você já sabe o tamanho?');
 }
 async function enviar(p, botao = 'Escolher da galeria', desenho = gerar) {
@@ -182,6 +182,12 @@ await caso('automático: reconhece, um toque e um valor dão todas as áreas; ti
   await enviar(p, 'Escolher da galeria', gerarGaragem);
   await pronto(p);
   await foto(p, 'auto-achou');
+  // sem valor a fita fica enrolada e não deixa salvar
+  const salvar = p.getByRole('button', { name: 'Salvar' });
+  assert.match(await p.locator('.fita').innerText(), /Falta uma medida/);
+  assert.equal(await salvar.getAttribute('aria-disabled'), 'true');
+  await salvar.click({ force: true });
+  assert.equal(await p.locator('#tela-foto').count(), 1, 'sem valor não salva');
   const meio = ([a, c]) => [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
   await tocar(p, meio(PORTAO));
   await p.waitForSelector('#folha[open] h2:has-text("Largura")');
@@ -191,8 +197,16 @@ await caso('automático: reconhece, um toque e um valor dão todas as áreas; ti
   await p.getByRole('button', { name: 'Usar esta medida' }).click();
   await foto(p, 'auto-areas');
   assert.match(await leitura(p), /^Total: 16,[2-7]\sm², pode errar/);
+  // com valor, o número grande é a soma do que está escrito na lista
+  const numero = (t) => Number(t.replace(',', '.').match(/[\d.]+/)[0]);
+  const partes = (await p.locator('.itens [aria-pressed="true"] .vl').allInnerTexts()).map(numero);
+  assert.equal(partes.length, 2);
+  perto(numero(await p.locator('.fita .valor').innerText()), partes[0] + partes[1], 1e-9, 'a conta à vista fecha');
+  assert.match(await p.locator('.fita .margem').innerText(), /^de piso, pode errar uns/);
+  assert.equal(await salvar.getAttribute('aria-disabled'), null);
   // tocar na área: nome e fora da conta
   await tocar(p, centroDe(CALCADA)); // a placa da área
+  assert.match(await p.locator('#folha').innerText(), /Lados: \d,\d\d\sm(, \d,\d\d\sm){3,}/, 'a folha lista os lados');
   await p.getByLabel('Contar e salvar esta área').uncheck();
   await p.getByRole('button', { name: 'Pronto' }).click();
   assert.match(await leitura(p), /^Piso 1: (12,\d|11,[89])\sm²/);
@@ -248,6 +262,7 @@ await caso('automático: marcar à mão aproveita o que foi achado; nada reconhe
   await p.getByLabel('Valor real (m)').fill('2,5');
   await p.getByRole('button', { name: 'Usar esta medida' }).click();
   await foto(p, 'auto-360');
+  await p.getByRole('button', { name: 'Mais opções' }).click();
   await p.getByRole('button', { name: 'Marcar à mão' }).click();
   await p.getByRole('button', { name: 'Medir áreas' }).click();
   assert.match(await leitura(p), /Total: 16,\d\sm²/);
@@ -341,6 +356,14 @@ await caso('duas fotos: juntam sozinhas, um valor vale para as duas, 3D e salvar
   await p.getByLabel('Contar e salvar esta área').uncheck();
   await p.getByRole('button', { name: 'Pronto' }).click();
   await p.getByRole('button', { name: '3D', exact: true }).click();
+  // a lista fica recolhida no 3D e abre no puxador
+  const puxador = p.locator('.puxador');
+  assert.equal(await puxador.getAttribute('aria-expanded'), 'false');
+  assert.equal(await p.locator('.itens').isVisible(), false);
+  await puxador.click();
+  assert.equal(await puxador.getAttribute('aria-expanded'), 'true');
+  assert.equal(await p.locator('.itens').isVisible(), true);
+  await puxador.click();
   const antes = await p.locator('#tela-3d').screenshot();
   const c = await p.locator('#tela-3d').boundingBox();
   await p.mouse.move(c.x + 60, c.y + 60); await p.mouse.down(); await p.mouse.move(c.x + 200, c.y + 40, { steps: 4 }); await p.mouse.up();
@@ -375,6 +398,7 @@ await caso('duas fotos: sem marcas para encaixar, a pessoa mostra dois pontos; d
     await seguir.click();
   }
   await juntas(p);
+  await p.getByRole('button', { name: 'Mais opções' }).click();
   await p.getByRole('button', { name: 'Remover 2ª foto' }).click();
   await p.locator('#folha').getByRole('button', { name: 'Remover foto' }).click();
   await pronto(p);
@@ -386,7 +410,7 @@ await caso('duas fotos: sem marcas para encaixar, a pessoa mostra dois pontos; d
 await caso('piso: altura do muro e largura do portão medem só o concreto; depois tudo', async () => {
   const p = await abrir(b, s.url);
   await p.getByRole('button', { name: 'Medir por foto' }).click();
-  await aMao(p, 'Piso, à mão');
+  await aMao(p, 'Piso à mão');
   await foto(p, 'piso-escolha');
   await enviar(p, 'Escolher da galeria', gerarGaragem);
   await tocar(p, MURO[0]); // sem escolher o quê: orienta em vez de marcar
@@ -442,7 +466,7 @@ await caso('piso: altura do muro e largura do portão medem só o concreto; depo
 await caso('piso: medida errada é apontada, editar conserta, desfazer e margem grande avisa', async () => {
   const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
   await p.getByRole('button', { name: 'Medir por foto' }).click();
-  await aMao(p, 'Piso, à mão');
+  await aMao(p, 'Piso à mão');
   await enviar(p, 'Tirar foto', gerarGaragem);
   await medida(p, 'Largura do portão', PORTAO, '2,5');
   assert.match(await guia(p), /Marque também uma altura/);

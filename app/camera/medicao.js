@@ -3,7 +3,7 @@
 import { area, cantoPorParedes, erroDeFechamento, paredeDeFrente } from '../../nucleo/geometria.js';
 import { $, cm, h, ic, n, NBSP, plural, prefs, recado, s, vibrar } from '../base.js';
 import { deitar, reencaixar } from '../edicao.js';
-import { abrirFolha, botaoFechar, folhaAberta } from '../folha.js';
+import { abrirFolha, folhaAberta } from '../folha.js';
 
 const LONGE = 8; // m: acima disso a mira não serve
 const IMPRECISO = 3;
@@ -553,7 +553,7 @@ export class Medicao {
 
   folha(titulo, texto, botoes) {
     abrirFolha((fechar) => [h('h2', null, titulo), h('p', null, texto),
-      ...botoes.map(([t, f], i) => (i ? botaoFechar(() => { fechar(); f(); }, t) : h('button.b', { onclick: () => { fechar(); f(); } }, t)))],
+      ...botoes.map(([t, f], i) => h(i ? 'button.b.txt' : 'button.b', { onclick: () => { fechar(); f(); } }, t))],
     { raiz: this.raiz });
   }
 

@@ -29,7 +29,7 @@ Ambiente = {
   peDireito: number | null,
   aberturas: [{ id, tipo: 'porta' | 'janela', parede, posicao, largura, altura, peitoril }],
   calibrado: boolean,
-  trena: { parede, medida } | null,                  // parede calibrada e medida real; exige calibrado: true
+  trena: { parede, medida } | null,                  // parede conferida com a trena ("Conferir" na tela) e medida real; exige calibrado: true
   fecho: number | null,                              // erro de fechamento, em metros (erroDeFechamento().distancia)
   observacao: string,                                // vistoria; '' por padrão, até 5000 letras
   moveis: [{ id, nome, x, y, largura, profundidade, rotacao }]  // x, y no centro; rotacao anti-horária
@@ -82,6 +82,7 @@ agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno
 completar(pontos, olho, borda, outros); recortes(pontos); endireitar(pontos); encostar(contornos); apoiar(paredes, contornos)
 
 // app/leitura.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
+// app/base.js: somar1(valores), total das áreas já arredondadas a 1 casa, só para mostrar; app/exemplo.js: a casa inventada do início
 
 // nucleo/vista.js — piso a partir de medidas soltas na foto
 criarVista(medidas, imagem, { retos, imprecisao, anterior, orientacao })

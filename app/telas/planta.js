@@ -2,11 +2,11 @@
 import { area, areaComSinal, autoIntersecta, esquadrejar, extensao, paredes } from '../../nucleo/geometria.js';
 import { cantosDoMovel, verificarMoveis } from '../../nucleo/moveis.js';
 import { novoId } from '../../nucleo/modelo.js';
-import { $, digitado, h, ic, m2, metros, n, NBSP, num, recado, s, torrada } from '../base.js';
-import { ateSegmento, cotas } from '../cotas.js';
+import { $, digitado, h, ic, metros, n, NBSP, num, recado, s, torrada } from '../base.js';
+import { cotas } from '../cotas.js';
 import { copiar, dividirParede, moverCanto, mudarParede, tirarCanto, trocarCantos } from '../edicao.js';
-import { abrirFolha, botaoFechar, campo, linhaDeErro } from '../folha.js';
-import { abas, botaoIcone, folhaCalibrar, maiorParede, topo } from './comum.js';
+import { abrirFolha, campo, linhaDeErro } from '../folha.js';
+import { abas, botaoConferir, botaoIcone, corDoAmbiente, folhaConferir, maiorParede, topo, valorDaFita } from './comum.js';
 
 const ARRASTO = 6; // px até o toque virar arraste
 const SETAS = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, 0.01], ArrowDown: [0, -0.01] };
@@ -21,12 +21,14 @@ export function planta(acoes) {
   let escolhido = null; // id do móvel tocado
 
   const desenho = h('div', { id: 'desenho' });
-  const faixa = h('div.faixa', { id: 'faixa' });
+  const escala = h('p.escala', { 'aria-hidden': 'true' }, h('i'), '1 m');
+  desenho.style.setProperty('--cor', `var(${corDoAmbiente(amb)})`);
+  const faixa = h('div.fita.baixa', { id: 'faixa' });
   const desf = botaoIcone('desf', 'Desfazer', acoes.desfazer);
   const ferramenta = (icone, texto, fazer) => h('button', { onclick: fazer }, ic(icone), texto);
   const tela = h('section.tela', null,
     topo(amb.nome, '#/', desf, acoes.exportar(), acoes.menu()),
-    desenho, faixa,
+    desenho,
     h('div.ferr', null,
       frente ? [
         ferramenta('movel', 'Armário', () => folhaMovel(null)),
@@ -37,6 +39,7 @@ export function planta(acoes) {
         ferramenta('movel', 'Móvel', () => folhaMovel(null)),
       ],
       ferramenta('esq', 'Endireitar', folhaEndireitar)),
+    faixa,
     abas(amb.id, 'planta', amb.tipo));
 
   // ---------- desenho ----------
@@ -82,7 +85,7 @@ export function planta(acoes) {
       const trena = a.trena?.parede === i;
       const [A, B] = [pc[i], pc[(i + 1) % pc.length]];
       const toque = 16 * c.lado;
-      const g = s('g.parede', { 'data-parede': i, tabindex: '0', role: 'button', 'aria-label': `Parede ${i + 1}, ${c.texto}${trena ? ', medida com a trena' : ''}. Digitar medida` },
+      const g = s(c.lado < 0 ? 'g.parede.dentro' : 'g.parede', { 'data-parede': i, tabindex: '0', role: 'button', 'aria-label': `Parede ${i + 1}, ${c.texto}${trena ? ', medida com a trena' : ''}. Digitar medida` },
         s('path.muro', { d: `M${A}L${B}` }));
       if (c.linha) {
         const [q1, q2] = c.linha;
@@ -96,7 +99,7 @@ export function planta(acoes) {
             s('text.no-numero', { x: c.centro[0], y: c.centro[1] }, String(legenda.length)));
         }
       } else {
-        g.append(s(`g.etiqueta${trena ? '.trena' : c.lado < 0 ? '.dentro' : ''}`, { transform: `translate(${c.centro}) rotate(${c.angulo})` },
+        g.append(s(trena ? 'g.etiqueta.trena' : 'g.etiqueta', { transform: `translate(${c.centro}) rotate(${c.angulo})` },
           s('rect', { x: -c.largura / 2, y: -13, width: c.largura, height: 26, rx: 2 }), s('text', null, c.texto)));
       }
       g.append(s('path.toque', { d: `M${A[0] + c.normal[0] * toque} ${A[1] + c.normal[1] * toque}L${B[0] + c.normal[0] * toque} ${B[1] + c.normal[1] * toque}` }));
@@ -149,61 +152,30 @@ export function planta(acoes) {
       s('circle.toque-canto', { cx: p[0], cy: p[1], r: 23 }), s('circle.alca', { cx: p[0], cy: p[1], r: 8 }))));
 
     if (legenda.length) partes.push(s('text.legenda-cotas', { x: W / 2, y: H - 14 }, legenda.join(' · ')));
-    const lugar = lugarDaArea(pc, a);
-    partes.push(s('text.area', { x: lugar[0], y: lugar[1] }, m2(area(a.cantos))));
-
     const foco = document.activeElement?.closest?.('#desenho [tabindex]');
     const chave = foco && ['canto', 'parede', 'movel', 'abertura'].find((c) => c in foco.dataset);
     const qual = chave && foco.dataset[chave];
-    desenho.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `${frente ? 'Vista de frente' : 'Planta'}: ${a.nome}` }, partes));
+    desenho.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `${frente ? 'Vista de frente' : 'Planta'}: ${a.nome}` }, partes), escala);
+    // Quadriculado de 1 m, preso ao primeiro canto do desenho.
+    for (const [nome, v] of [['--metro', k], ['--ox', pc[0][0]], ['--oy', pc[0][1]]]) desenho.style.setProperty(nome, `${v}px`);
+    const numero = $('.valor', faixa); // arrastando um canto, a área acompanha
+    if (numero && !escolhido) numero.firstChild.data = n(area(a.cantos), 1);
     if (chave) desenho.querySelector(`[data-${chave}="${CSS.escape(qual)}"]`)?.focus({ preventScroll: true });
-  }
-
-  /** Ponto interno mais longe de paredes, cotas de dentro e móveis. O texto é largo: x pesa menos. */
-  function lugarDaArea(pc, a) {
-    const linhas = [
-      ...pc.map((p, i) => [p, pc[(i + 1) % pc.length]]),
-      ...ultimas.filter((c) => c.lado < 0 && c.linha).map((c) => c.linha),
-      ...a.moveis.flatMap((m) => { const q = cantosDoMovel(m).map(px); return q.map((p, i) => [p, q[(i + 1) % 4]]); }),
-    ].map(([p, q]) => [[p[0] * 0.4, p[1]], [q[0] * 0.4, q[1]]]);
-    const moveis = a.moveis.map((m) => cantosDoMovel(m).map(px));
-    const dentro = (p, q) => q.reduce((r, v, i) => {
-      const w = q[(i + 1) % q.length];
-      return (v[1] > p[1]) !== (w[1] > p[1]) && p[0] < ((w[0] - v[0]) * (p[1] - v[1])) / (w[1] - v[1]) + v[0] ? !r : r;
-    }, false);
-    const meio = [esc.W / 2, esc.H / 2];
-    const ateMeio = (p) => Math.hypot(p[0] - meio[0], p[1] - meio[1]);
-    let melhor = meio;
-    let maior = -1;
-    for (let x = 6; x < esc.W; x += 12) {
-      for (let y = 6; y < esc.H; y += 4) {
-        const p = [x, y];
-        if (!dentro(p, pc) || moveis.some((m) => dentro(p, m))) continue;
-        const folga = Math.min(...linhas.map((l) => ateSegmento([x * 0.4, y], l)));
-        if (folga > maior + 1 || (folga > maior - 1 && ateMeio(p) < ateMeio(melhor))) { maior = folga; melhor = p; }
-      }
-    }
-    return melhor;
   }
 
   function desenharFaixa() {
     const m = amb.moveis.find((x) => x.id === escolhido);
     if (m) {
       faixa.replaceChildren(
-        h('p', null, h('b', null, m.nome), ` ${n(m.largura)} × ${n(m.profundidade)}${NBSP}m`, frente && h('br'), frente && sobras(m)),
+        h('p.escolhido', null, h('b', null, m.nome), ` ${n(m.largura)} × ${n(m.profundidade)}${NBSP}m`, frente && h('br'), frente && sobras(m)),
         ...(frente ? [] : [h('button.b.dois', { onclick: () => girar(m.id) }, ic('gira'), 'Girar')]),
         h('button.b.dois', { onclick: () => folhaMovel(m) }, 'Editar'));
       return;
     }
-    if (amb.calibrado && !amb.trena) {
-      faixa.replaceChildren(h('p', null, amb.metodo === 'manual' ? 'Medidas digitadas. Toque numa parede para corrigir.' : 'Calibrada com trena.'));
-    } else if (amb.calibrado) {
-      faixa.replaceChildren(h('span.selo', null, metros(amb.trena.medida, true)),
-        h('p', null, 'Calibrada pela trena. Toque em outra parede para conferir.'));
-    } else {
-      faixa.replaceChildren(h('p', null, h('b', null, 'Estimativa.'), ' Meça uma parede com a trena para acertar a escala.'),
-        h('button.b', { onclick: () => folhaParede(maiorParede(amb)) }, 'Calibrar'));
-    }
+    const frase = amb.trena ? `Escala conferida: ${metros(amb.trena.medida, true)} na trena`
+      : amb.calibrado ? (amb.metodo === 'manual' ? 'Medidas digitadas' : 'Escala conferida com a trena') : 'Estimativa, confira com a trena';
+    faixa.replaceChildren(valorDaFita(n(area(amb.cantos), 1), 'm²', frase),
+      ...(amb.calibrado ? [] : [botaoConferir(() => folhaParede(maiorParede(amb)))]));
   }
 
   /** Quanto sobra em volta do armário. Negativo é o quanto falta. */
@@ -364,28 +336,7 @@ export function planta(acoes) {
   }
 
   // ---------- folhas ----------
-  function folhaParede(i) {
-    folhaCalibrar(amb, i, mudar, {
-      extras: (fechar, entrada, erro) => {
-        const dividir = h('button.b.txt', { onclick: () => {
-          fechar();
-          tentar(() => mudar((a) => { dividirParede(a, i); }, 'Canto novo no meio da parede. Arraste para o lugar.'));
-        } }, 'Pôr um canto no meio desta parede');
-        if (!amb.calibrado) return [dividir];
-        return [h('button.b.dois', { onclick: () => {
-          const v = num(entrada.value);
-          if (!v) { erro.dizer('Digite a medida em metros. Ex.: 4,10', entrada); return; }
-          try {
-            mudar((a) => {
-              mudarParede(a, i, v);
-              if (autoIntersecta(a.cantos)) throw Object.assign(new Error('Com essa medida as paredes se cruzam.'), { name: 'ErroDeMedida' });
-            });
-            fechar();
-          } catch (falha) { erro.dizer(recado(falha), entrada); }
-        } }, 'Mudar só esta parede'), dividir];
-      },
-    });
-  }
+  const folhaParede = (i) => folhaLado(amb, mudar, i);
 
   function folhaCanto(i) {
     const xs = amb.cantos.map((c) => c.x);
@@ -414,7 +365,6 @@ export function planta(acoes) {
         h('p', null, 'Posição a partir da ponta de baixo, à esquerda, da planta.'),
         h('form.pilha', { onsubmit: ok, novalidate: true }, h('div.par.c2', null, cx, cy), erro, h('button.b', { type: 'submit' }, 'Mover canto')),
         amb.cantos.length > 3 && h('button.b.txt', { onclick: () => { fechar(); tentar(() => mudar((a) => tirarCanto(a, i))); } }, 'Tirar este canto'),
-        botaoFechar(fechar),
       ].filter(Boolean);
     });
   }
@@ -426,14 +376,12 @@ export function planta(acoes) {
     abrirFolha((fechar) => (mudou < 0.001 ? [
       h('h2', null, 'Nada para endireitar'),
       h('p', null, 'Os cantos já estão retos, ou são tão inclinados que o app prefere não mexer.'),
-      botaoFechar(fechar, 'Fechar'),
     ] : [
       h('h2', null, 'Endireitar os cantos?'),
       h('p', null, `Os cantos quase retos passam a ter 90 graus. O que mais anda sai ${Math.max(1, Math.round(mudou * 100))}${NBSP}cm do lugar.`),
       h('p', null, 'Isso esconde parede torta: em vistoria ou móvel sob medida, deixe como está.'),
       h('button.b', { onclick: () => { fechar(); esc = null; tentar(() => mudar((a) => trocarCantos(a, novo))); } }, 'Endireitar'),
-      botaoFechar(fechar),
-    ]));
+    ]), { sair: mudou < 0.001 ? 'Fechar' : 'Cancelar' });
   }
 
   function folhaAbertura(ab, tipo = ab?.tipo) {
@@ -483,7 +431,6 @@ export function planta(acoes) {
           h('div.par.c2', null, largura, altura), !porta && peitoril, posicao, erro,
           h('button.b', { type: 'submit' }, ab ? 'Salvar' : `Colocar ${tipo}`)),
         ab && h('button.b.txt', { onclick: () => { fechar(); mudar((x) => { x.aberturas = x.aberturas.filter((o) => o.id !== ab.id); }); } }, `Tirar a ${tipo}`),
-        botaoFechar(fechar),
       ].filter(Boolean);
     });
   }
@@ -527,7 +474,6 @@ export function planta(acoes) {
           h('p.apoio', null, frente && base.y ? 'Janela, porta, tomada ou o que atrapalhar. Depois arraste para o lugar.' : 'Serve para estudar a posição. Para móvel planejado e esquadria, meça com trena.'), erro,
           h('button.b', { type: 'submit' }, m ? 'Salvar' : frente ? 'Colocar na parede' : 'Colocar na planta')),
         m && h('button.b.txt', { onclick: () => { escolhido = null; fechar(); mudar((a) => { a.moveis = a.moveis.filter((x) => x.id !== m.id); }); } }, frente ? 'Tirar da parede' : 'Tirar da planta'),
-        botaoFechar(fechar),
       ].filter(Boolean);
     });
   }
@@ -563,4 +509,28 @@ export function planta(acoes) {
   tela.aoMostrar = () => { atualizar(); observador.observe(desenho); };
   tela.aoSair = () => observador.disconnect();
   return tela;
+}
+
+/** Um lado: conferir com a trena, mudar só ele ou pôr um canto no meio. Serve à planta e à lista de Medidas. */
+export function folhaLado(amb, mudar, i) {
+  folhaConferir(amb, i, mudar, {
+    extras: (fechar, entrada, erro) => {
+      const dividir = h('button.b.txt', { onclick: () => {
+        fechar();
+        try { mudar((a) => { dividirParede(a, i); }, 'Canto novo no meio da parede. Arraste para o lugar.'); } catch (falha) { torrada(recado(falha)); }
+      } }, 'Pôr um canto no meio desta parede');
+      if (!amb.calibrado) return [dividir];
+      return [h('button.b.dois', { onclick: () => {
+        const v = num(entrada.value);
+        if (!v) { erro.dizer('Digite a medida em metros. Ex.: 4,10', entrada); return; }
+        try {
+          mudar((a) => {
+            mudarParede(a, i, v);
+            if (autoIntersecta(a.cantos)) throw Object.assign(new Error('Com essa medida as paredes se cruzam.'), { name: 'ErroDeMedida' });
+          });
+          fechar();
+        } catch (falha) { erro.dizer(recado(falha), entrada); }
+      } }, 'Mudar só esta parede'), dividir];
+    },
+  });
 }

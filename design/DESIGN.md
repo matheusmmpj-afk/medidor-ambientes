@@ -1,14 +1,16 @@
 # Design: Medidor de Ambientes
 
-Referência visual: `prototipo.html` (dados de exemplo, câmera simulada). Valores: `tokens.css`. Dados e contas: `../CONTRATO.md`.
+O visual de hoje, "a fita", está em `../app/tokens.css` e `../app/app.css`. `prototipo.html` e o `tokens.css` desta pasta são a primeira versão: valem pelo fluxo e pela regra das cotas, não pelas cores, fontes e botões. Dados e contas: `../CONTRATO.md`.
 
 ## 1. Ideias que não podem se perder
 
-1. **O traço diz de onde veio a medida.** Tracejado = estimativa sem calibrar. Cheio = planta calibrada. Etiqueta amarela = a parede medida com a trena. Vale na planta, no início e no arquivo exportado.
-2. **A precisão aparece no número.** Sem calibrar, comprimento com 1 casa (`4,0 m`). Calibrada, 2 casas (`4,10 m`). Área sempre com 1 casa. O CSV leva o valor completo e uma coluna com o método e outra com "calibrado: sim/não".
+1. **O traço diz de onde veio a medida.** Tracejado = estimativa. Cheio = conferido com a trena (no modelo, `calibrado`). Etiqueta amarela = a parede medida com a trena. Vale na planta, no início e no arquivo exportado.
+2. **A precisão aparece no número.** Estimativa, comprimento com 1 casa (`4,0 m`). Conferida, 2 casas (`4,10 m`). Área sempre com 1 casa. O CSV leva o valor completo e uma coluna com o método e outra com "calibrado: sim/não".
 3. **Nenhuma faixa de erro é garantia.** O erro da AR ainda não foi testado com trena. O app mostra o que mediu de fato (diferença ao fechar os cantos) e, na mira, o `erroEstimado` do núcleo, sempre como "pode errar uns X cm".
 4. **Uma mão.** Ação principal embaixo, largura total. No topo só voltar, exportar e desfazer.
-5. **Azul é ação e traço marcado. Amarelo é trena** e, sobre a câmera, canto marcado. Não criar outro uso.
+5. **A fita amarela é o resultado**, ou o botão que começa a medição: uma por tela, embaixo. Enrolada, falta uma medida ou a leitura está em andamento. **Azul é o que se toca** e a medida que a pessoa sabe. **Verde é canteiro.** Sobre a câmera, amarelo é canto marcado.
+6. **Canto reto é medida, canto redondo é toque.**
+7. **A conta à vista fecha:** o total soma as áreas já arredondadas a 1 casa. O que é gravado continua exato.
 
 ## 2. Fluxo
 
@@ -34,10 +36,10 @@ Escolha do método, sem perguntar:
 ## 3. Telas
 
 ### Início
-- Título, projeto atual com exportar, e a **prancha**: todos os ambientes desenhados na mesma escala, em fileiras. Cada forma é um botão. Azul cheio = calibrado; tracejado = estimativa. Legenda embaixo.
+- Título, projeto atual com exportar, e a **prancha**: todos os ambientes desenhados na mesma escala, em fileiras. Cada forma é um botão, na cor do material. Borda cheia e pedaço de fita = conferido; tracejada = estimativa. O total do projeto soma só piso. Legenda embaixo.
 - Forma com menos de 88 px de largura: nome e área fora dela, embaixo. Alvo de toque mínimo de 44 px mesmo que o desenho seja menor.
 - Mais de um projeto: blocos em sequência, o mais recente primeiro. Toque no nome do projeto para renomear ou excluir (com confirmação).
-- **Vazio** (`#vazio`): convite e dois botões. **Carregando:** nada por 300 ms, depois "Abrindo seus ambientes". **Erro de leitura:** "Não consegui abrir os dados salvos" + "Tentar de novo".
+- **Vazio:** maquete de exemplo, convite e as três formas de medir. **Carregando:** nada por 300 ms, depois "Abrindo seus ambientes". **Erro de leitura:** "Não consegui abrir os dados salvos" + "Tentar de novo".
 
 ### Preparo
 - AR: três orientações e "Abrir a câmera". Não pede altura.
@@ -73,7 +75,7 @@ Regras:
 
 ### Planta
 - Arrastar canto (setas movem 1 cm). Durante o arraste, mostrar lupa de 96 px acima do dedo com o canto e as duas cotas.
-- Tocar na parede abre "Quanto deu na trena?". Calibrar escala tudo por igual: **corrige tamanho, não formato**. Diferença acima de 30% pede segundo toque para confirmar. Segunda parede calibrada substitui a primeira; se a diferença entre as escalas passar de 3%, avisar: "As duas medidas não combinam. Algum canto pode estar fora do lugar."
+- Tocar na parede abre "Quanto deu na trena?". "Conferir a planta toda" escala tudo por igual: **corrige tamanho, não formato**. Diferença acima de 30% pede segundo toque para confirmar. Segunda parede conferida substitui a primeira; se a diferença entre as escalas passar de 3%, avisar: "As duas medidas não combinam. Algum canto pode estar fora do lugar."
 - Arrastar um canto da parede da trena retira a etiqueta e volta a planta para estimativa.
 - Ferramentas: Porta, Janela, Móvel, Endireitar. Porta e janela entram no meio da parede escolhida e podem ser arrastadas ao longo dela.
 - **Móvel:** nome, largura e profundidade; arrastar, girar 90 graus com um toque. Contorno vermelho e texto "Não cabe" quando passa da parede. Serve para estudar posição, não para fabricar.
@@ -103,10 +105,10 @@ Por que "dentro" no côncavo: as faces externas das duas paredes dividem o mesmo
 Formas de teste no protótipo: `?forma=u#planta`, `?forma=nicho#planta`, `?forma=torto#planta`.
 
 ### Medidas
-Área do piso em destaque, diferença de fechamento, convite a calibrar, perímetro, pé-direito, parede para pintar (com a conta), volume. No fim, **Observação** (texto livre, para vistoria): salva ao sair do campo e vai para o PDF.
+Área do piso em destaque, diferença de fechamento, faixa provável, lados, convite a conferir, perímetro, pé-direito, parede para pintar (com a conta), volume. No fim, **Observação** (texto livre, para vistoria): salva ao sair do campo e vai para o PDF.
 
 ### Materiais
-Piso, tinta e rodapé. O que comprar em destaque (caixas, latas, barras, sempre arredondado para cima), a conta em texto e os campos embaixo. Recalcula ao digitar. Padrões: perda 10%, 2 demãos, 10 m² por litro, lata de 3,6 L, barra de 2,40 m. Sem calibrar, o convite aparece antes da lista.
+Piso, tinta e rodapé. O que comprar em destaque (caixas, latas, barras, sempre arredondado para cima), a conta em texto e os campos embaixo. Recalcula ao digitar. Padrões: perda 10%, 2 demãos, 10 m² por litro, lata de 3,6 L, barra de 2,40 m. Se é estimativa, o convite aparece antes da lista.
 
 ### Exportar
 PDF ou impressão, imagem, CSV. Com estimativa, o arquivo leva "Medidas estimadas, sem conferência com trena". PDF: planta com cotas, medidas, materiais, observação e método.
@@ -132,15 +134,18 @@ Escrita: "você", frase curta, sem ponto de exclamação. Dizer "canto", "piso",
 
 | Componente | Regra |
 |---|---|
-| Botão principal | 56 px, `--acao`, um por tela |
-| Secundário / texto | contorno de 2 px / só texto, 48 px |
-| Marcar | 72 px, amarelo; desligado em `#3a4043` com texto branco e `aria-disabled`, ainda focável |
-| Campo | 52 px, `inputmode="decimal"`, aceita vírgula e ponto, rótulo sempre visível |
-| Folha inferior | `<dialog>` com `showModal()`, até 88% da altura, "Cancelar" no fim |
+| Fita | resultado à esquerda, ação preta à direita; `button.fita` quando ela mesma é a ação |
+| Botão principal | 56 px, amarelo; preto dentro da fita |
+| Secundário / texto | fundo `--superficie-2` / só texto azul, 48 px |
+| Marcar | amarelo; desligado escuro com texto branco e `aria-disabled`, ainda focável |
+| Campo | 52 px, `inputmode="decimal"`, aceita vírgula e ponto, rótulo sempre visível; medida única, número grande |
+| Folha inferior | `<dialog>` com `showModal()`, título e X no alto |
 | Abas | Planta, Medidas, Materiais; `aria-current="page"` |
-| Etiqueta da trena | fundo `--trena`, texto `--sobre-trena`, canto de 2 px |
+| Foto e 3D | controles redondos por cima da imagem, lista de áreas entre ela e a fita (recolhida no 3D) |
 
-Tipografia: Barlow 400, 500 e 600 (`@fontsource/barlow`) e Barlow Semi Condensed 600 para medidas (`@fontsource/barlow-semi-condensed`), ambas OFL-1.1, subconjunto latin. Servir os `.woff2` localmente com o arquivo LICENSE. No protótipo estão embutidas em base64 só para abrir sem servidor.
+Rótulo que não cabe na foto ou no 3D some, sem encostar em outro: a lista e a folha da área têm todos os valores.
+
+Tipografia: Barlow 400, 500 e 600 e Barlow Condensed 600 para medidas, ambas OFL-1.1, subconjunto latin, servidas de `../app/fontes` com a licença.
 
 ## 6. Acessibilidade
 

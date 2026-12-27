@@ -6,8 +6,8 @@ import { abrirAR, arDisponivel } from '../camera/ar.js';
 import { abrirMira } from '../camera/mira.js';
 import { avisarFalha, carregar, dados, estado, projetoDeDestino, salvar } from '../estado.js';
 import { deitar } from '../edicao.js';
-import { abrirFolha, botaoFechar, campo, linhaDeErro } from '../folha.js';
-import { topo } from './comum.js';
+import { abrirFolha, campo, linhaDeErro } from '../folha.js';
+import { opcao, topo } from './comum.js';
 
 const LOJA = 'https://play.google.com/store/apps/details?id=com.google.ar.core';
 let metodo = null; // 'ar' | 'mira', escolhido para a próxima medição
@@ -90,7 +90,7 @@ export function preparo() {
           item('alvo', 'Fique onde veja todos os cantos. Gire o corpo mantendo o celular sobre o mesmo ponto do piso, sem esticar o braço.'),
           item('trena', 'Até 3 m funciona melhor. Cômodo maior pede realidade aumentada ou trena.'))],
       erro),
-    h('div.pe.col', null,
+    h('div.pe', null,
       h('p.apoio.privado', null, ic('cam'), h('span', null, ar
         ? 'O Chrome vai pedir a câmera e o mapa do ambiente. Nenhuma imagem é gravada ou enviada.'
         : 'O navegador vai pedir a câmera e o sensor de movimento. Nenhuma imagem é gravada ou enviada.')),
@@ -100,16 +100,14 @@ export function preparo() {
 const redesenhar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
 function folhaMetodo() {
-  const op = (icone, t, d, fazer) => h('button.op', { onclick: fazer }, ic(icone), h('span', null, h('b', null, t), h('span.apoio', null, d)));
   const usar = (m, fechar) => () => { metodo = m; fechar(); redesenhar(); };
   abrirFolha((fechar) => [
     h('h2', null, 'Como você quer medir?'),
     h('div', null,
-      op('cubo', 'Realidade aumentada', 'Ande pelo cômodo e marque cada canto de perto.', usar('ar', fechar)),
-      op('alvo', 'Mira', 'Fique parado e aponte para os cantos. Para quando a realidade aumentada não acha o piso.', usar('mira', fechar)),
-      op('planta', 'Foto', 'Tire uma foto e toque nos cantos. Basta saber uma medida.', () => { fechar(); location.hash = '#/foto'; }),
-      op('trena', 'Digitar', 'Você já tem as medidas da trena.', () => { fechar(); location.hash = '#/manual'; })),
-    botaoFechar(fechar),
+      opcao('cubo', 'Realidade aumentada', 'Ande pelo cômodo e marque cada canto de perto.', usar('ar', fechar)),
+      opcao('alvo', 'Mira', 'Fique parado e aponte para os cantos. Para quando a realidade aumentada não acha o piso.', usar('mira', fechar)),
+      opcao('foto', 'Foto', 'O app acha piso e paredes. Basta saber uma medida.', () => { fechar(); location.hash = '#/foto'; }),
+      opcao('trena', 'Digitar', 'Você já tem as medidas da trena.', () => { fechar(); location.hash = '#/manual'; })),
   ]);
 }
 
@@ -276,7 +274,7 @@ export function interrompida() {
     h('div.estado', null, icone('cam'), h('h2.titulo', null, 'A medição foi interrompida'),
       h('p', null, `${plural(q, 'canto está guardado', 'cantos estão guardados')}. `,
         q >= 2 ? 'Para continuar, você marca de novo os cantos 1 e 2 e o app recoloca os outros.' : 'Com um canto só não dá para continuar: comece de novo.')),
-    h('div.pe.col', null,
+    h('div.pe', null,
       q >= 2 && h('button.b', { onclick: () => { metodo = r.metodo; prefs.gravar('continuar', true); location.hash = '#/medir'; } }, 'Continuar de onde parei'),
       fecha && h('button.b.dois', { onclick: () => guardarMedicao({ metodo: r.metodo, tipo: r.tipo, cantos: deitar(r.cantos), peDireito: null }) }, 'Usar os cantos marcados'),
       h(q >= 2 ? 'button.b.txt' : 'button.b', { onclick: () => { prefs.apagar('rascunho'); prefs.apagar('continuar'); metodo = r.metodo; tipo = r.tipo ?? 'comodo'; location.hash = '#/medir'; } }, 'Recomeçar')));
@@ -304,7 +302,7 @@ export function estadoDe(nome) {
   const [i, titulo, texto, ...botoes] = ESTADOS[nome];
   const el = h('section.tela', { 'data-estado': nome }, topo('Medir ambiente', '#/'),
     h('div.estado', null, icone(i), h('h2.titulo', null, titulo), h('p', null, texto)),
-    h('div.pe.col', null, botoes.map((b, k) => (b === 'loja'
+    h('div.pe', null, botoes.map((b, k) => (b === 'loja'
       ? h('a.b.dois', { href: LOJA, target: '_blank', rel: 'noopener' }, 'Ver na Play Store')
       : h(k ? 'button.b.txt' : 'button.b', { onclick: b.fazer }, b.texto)))));
   return el;

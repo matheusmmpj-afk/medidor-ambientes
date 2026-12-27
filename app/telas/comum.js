@@ -1,7 +1,9 @@
-// Cabeçalho, abas e convite a calibrar.
-import { digitado, h, ic, metros, n, num, NBSP, recado } from '../base.js';
-import { abrirFolha, botaoFechar, campo, linhaDeErro } from '../folha.js';
+// Cabeçalho, abas, conteúdo da fita e conferência com a trena.
+import { digitado, h, ic, metros, num, recado } from '../base.js';
+import { abrirFolha, campo, campoDeMedida, linhaDeErro } from '../folha.js';
 import { calibrarPor } from '../edicao.js';
+import { doProjeto } from '../estado.js';
+import { materiais } from '../relevo.js';
 import { calibrarParede, paredes } from '../../nucleo/geometria.js';
 
 export const botaoIcone = (icone, rotulo, fazer, props = {}) => h('button.ic', { 'aria-label': rotulo, onclick: fazer, ...props }, ic(icone));
@@ -10,32 +12,39 @@ export const topo = (titulo, voltar, ...extras) => h('header.topo', null,
   voltar != null && h('a.ic', { href: voltar, 'aria-label': 'Voltar' }, ic('v')),
   h('h1', { tabindex: '-1' }, titulo), extras);
 
+/** Uma linha de uma folha de opções. */
+export const opcao = (icone, titulo, texto, fazer) => h('button.op', { onclick: fazer }, ic(icone),
+  h('span', null, h('b', null, titulo), texto && h('span.apoio', null, texto)));
+
+/** O que vai dentro de `.fita`: o número grande e, embaixo, o que ele é e quanto pode errar. */
+export const valorDaFita = (valor, unidade, margem) => h('div.conta', null,
+  h('p.valor', null, valor, h('small', null, ` ${unidade}`)), margem && h('p.margem', null, margem));
+
 export const abas = (id, atual, tipo) => h('nav.abas', { 'aria-label': 'Ambiente' },
-  [['planta', tipo === 'parede' ? 'Frente' : 'Planta'], ['medidas', 'Medidas'], ['materiais', 'Materiais']].map(([k, t]) => h('a', {
+  [['planta', tipo === 'parede' ? 'Frente' : 'Planta', 'planta'], ['medidas', 'Medidas', 'lista'], ['materiais', 'Materiais', 'caixa']].map(([k, t, icone]) => h('a', {
     href: `#/a/${id}/${k}`,
     'aria-current': k === atual && 'page',
     // Trocar de aba não empilha histórico: o botão voltar do aparelho leva ao início.
     onclick: (e) => { e.preventDefault(); location.replace(`#/a/${id}/${k}`); },
-  }, t)));
+  }, ic(icone), t)));
 
-export function convite(amb, mudar) {
-  if (amb.metodo === 'manual' && amb.calibrado && !amb.trena) return null;
-  if (amb.calibrado) {
-    return h('div.faixa', null, amb.trena && h('span.selo', null, `${n(amb.trena.medida)}${NBSP}m`),
-      h('p', null, 'Calibrada pela trena. As outras paredes seguem a mesma escala.'));
-  }
-  return h('div.faixa', null, h('p', null, 'Estimativa. Meça uma parede com a trena antes de comprar material.'),
-    h('button.b.dois', { onclick: () => folhaCalibrar(amb, maiorParede(amb), mudar) }, 'Calibrar'));
+/** Token da cor do material deste ambiente: a mesma no início e na planta. */
+export function corDoAmbiente(amb) {
+  const lista = doProjeto(amb.projetoId)?.ambientes ?? [amb];
+  return materiais(lista.map((a) => a.tipo))[Math.max(0, lista.findIndex((a) => a.id === amb.id))];
 }
+
+/** Nome completo onde o espaço só deixa escrever "Conferir". */
+export const botaoConferir = (fazer, classe = '') => h(`button.b${classe}`, { 'aria-label': 'Conferir com a trena', onclick: fazer }, 'Conferir');
 
 /** Parede mais longa: o erro da trena pesa menos nela. */
 export const maiorParede = (amb) => paredes(amb.cantos).reduce((m, p) => (p.comprimento > m.comprimento ? p : m)).i;
 
-export function folhaCalibrar(amb, i, mudar, opcoes = {}) {
+export function folhaConferir(amb, i, mudar, opcoes = {}) {
   const atual = paredes(amb.cantos)[i].comprimento;
   let confirmado = null;
   abrirFolha((fechar) => {
-    const valor = campo('Medida real (m)', amb.trena?.parede === i ? digitado(amb.trena.medida) : '', { placeholder: digitado(atual) });
+    const valor = campoDeMedida('Medida real (m)', amb.trena?.parede === i ? digitado(amb.trena.medida) : '', { placeholder: digitado(atual) });
     const erro = linhaDeErro();
     const ok = (e) => {
       e?.preventDefault();
@@ -65,10 +74,9 @@ export function folhaCalibrar(amb, i, mudar, opcoes = {}) {
       h('p', null, `${amb.tipo === 'parede' ? 'Meça de ponta a ponta. No desenho deu' : 'Meça de canto a canto, rente ao piso. Na planta deu'} ${metros(atual, amb.calibrado)}.`),
       h('form.pilha', { onsubmit: ok, novalidate: true }, valor, erro,
         h('p.apoio', null, amb.tipo === 'parede' ? 'Largura e altura mudam na mesma proporção. Depois dá para corrigir um lado só.' : 'A planta toda é ampliada ou reduzida na mesma proporção. O formato não muda.'),
-        h('button.b', { type: 'submit' }, amb.tipo === 'parede' ? 'Calibrar' : 'Calibrar planta')),
+        h('button.b', { type: 'submit' }, amb.tipo === 'parede' ? 'Conferir a parede toda' : 'Conferir a planta toda')),
       opcoes.extras?.(fechar, valor.entrada, erro),
-      botaoFechar(fechar),
-    ].flat().filter(Boolean);
+    ];
   });
 }
 
@@ -86,9 +94,9 @@ export function folhaNome({ titulo, valor, sugestoes = [], salvar, botao = 'Salv
     };
     return [
       h('h2', null, titulo),
-      sugestoes.length > 0 && h('div.fichas', null, sugestoes.map((t) => h('button', { onclick: () => { nome.entrada.value = t; enviar(); } }, t))),
-      h('form.pilha', { onsubmit: enviar, novalidate: true }, nome, erro, h('button.b', { type: 'submit' }, botao)),
-      botaoFechar(fechar),
-    ].filter(Boolean);
+      h('form.pilha', { onsubmit: enviar, novalidate: true }, nome,
+        sugestoes.length > 0 && h('div.fichas', null, sugestoes.map((t) => h('button', { onclick: () => { nome.entrada.value = t; enviar(); } }, t))),
+        erro, h('button.b', { type: 'submit' }, botao)),
+    ];
   });
 }

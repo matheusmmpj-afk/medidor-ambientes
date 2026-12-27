@@ -6,6 +6,14 @@ const ARRASTO = 8;
 export const PEGAR = 28;
 const LUPA = 132;
 const ESCURO = '#0c0e10';
+const CASCA = 'rgb(12 14 16 / .75)'; // em volta de toda linha: aparece no claro e no escuro
+const TINTA = '#15181a';
+const APROXIMAR_MS = 240;
+/** As mesmas cores em toda tela com foto. */
+export const COR = { sei: '#8fb4ff', conta: '#ffc71f', canteiro: '#a5e583', outra: '#ffffff', ruim: '#ff8a7a' };
+
+/** O canvas não espera a fonte sozinho: chama de novo quando ela chegar. */
+export const letrasProntas = (fazer) => Promise.all(['500 13px Barlow', '600 16px "Barlow Condensed"'].map((f) => document.fonts?.load(f))).then(fazer, () => {});
 
 /**
  * `pontos()`: os que podem ser arrastados. `criar(p, raio)`: põe um ponto novo e o devolve, ou null.
@@ -17,6 +25,7 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar, tocar = nul
   const palco = h('div.palco', null, tela);
   const g = tela.getContext('2d');
   let v = null; // { k, x, y }: escala e canto da foto na tela
+  let mira = null; // { alvo: [a, b], ate(), de, antes, inicio }: foto aproximada de uma medida
   let gesto = null; // { tipo: 'espera' | 'ponto' | 'andar' | 'pinca', ... }
   const dedos = new Map();
 
@@ -46,40 +55,81 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar, tocar = nul
     v.y = eixo(v.y, img.height * v.k, H);
   }
 
+  /** Enquadramento em que a linha `alvo` fica no meio da parte visível, sem deixar faixa vazia se der. */
+  function perto([a, b], ate) {
+    const [W, H] = [palco.clientWidth, Math.max(80, Math.min(palco.clientHeight, ate()))];
+    const [w, alto] = [Math.abs(a.x - b.x), Math.abs(a.y - b.y)];
+    const k = Math.max(v.minimo, Math.min(1.5, (W * 0.7) / Math.max(w, 1), (H * 0.76) / Math.max(alto, 1)));
+    const eixo = (meio, tam, area) => (tam * k <= area ? (area - tam * k) / 2 : Math.max(area - tam * k, Math.min(0, area / 2 - meio * k)));
+    return { k, x: eixo((a.x + b.x) / 2, img.width, W), y: eixo((a.y + b.y) / 2, img.height, H) };
+  }
+  function passoDaMira() {
+    const s = Math.min(1, (performance.now() - mira.inicio) / (matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : APROXIMAR_MS));
+    const suave = 1 - (1 - s) ** 3;
+    const fim = perto(mira.alvo, mira.ate);
+    for (const c of ['k', 'x', 'y']) v[c] = mira.de[c] + (fim[c] - mira.de[c]) * suave;
+    if (s < 1) requestAnimationFrame(() => { if (mira) desenhar(); });
+  }
+
   // ---------- desenho ----------
-  function risco(cor, larg) { g.strokeStyle = ESCURO; g.lineWidth = larg + 3; g.stroke(); g.strokeStyle = cor; g.lineWidth = larg; g.stroke(); }
+  function risco(cor, larg, tracejado = []) {
+    g.lineJoin = 'round';
+    g.strokeStyle = CASCA; g.lineWidth = larg + 2; g.setLineDash([]); g.stroke();
+    g.strokeStyle = cor; g.lineWidth = larg; g.setLineDash(tracejado); g.stroke(); g.setLineDash([]);
+  }
   let ocupados = []; // placas já desenhadas: a que cairia em cima de outra fica de fora
+  /** Uma linha: medida. Duas: nome da área e o tamanho dela. */
   function placa(x0, y0, linhas, fundo) {
-    g.font = '600 15px Barlow, sans-serif';
-    const larg = Math.max(...linhas.map((s) => g.measureText(s).width)) + 12;
-    const alt = linhas.length * 18 + 6;
-    const x = Math.max(larg / 2 + 2, Math.min(palco.clientWidth - larg / 2 - 2, x0));
-    const y = Math.max(alt / 2 + 2, Math.min(palco.clientHeight - alt / 2 - 2, y0));
-    if (ocupados.some((o) => Math.abs(o.x - x) < (o.larg + larg) / 2 + 2 && Math.abs(o.y - y) < (o.alt + alt) / 2 + 2)) return false;
+    const nome = linhas.length > 1;
+    const letras = nome ? ['500 13px Barlow, sans-serif', '600 22px "Barlow Condensed", sans-serif'] : [`600 ${fundo ? 17 : 16}px "Barlow Condensed", sans-serif`];
+    const larg = Math.max(...linhas.map((s, i) => { g.font = letras[i]; return g.measureText(s).width; })) + (fundo ? 14 : 10);
+    const alt = nome ? 44 : fundo ? 26 : 21;
+    const x = Math.max(larg / 2 + 3, Math.min(palco.clientWidth - larg / 2 - 3, x0));
+    const y = Math.max(alt / 2 + 3, Math.min(palco.clientHeight - alt / 2 - 3, y0));
+    if (ocupados.some((o) => Math.abs(o.x - x) < (o.larg + larg) / 2 + 3 && Math.abs(o.y - y) < (o.alt + alt) / 2 + 3)) return false;
     ocupados.push({ x, y, larg, alt });
-    g.fillStyle = fundo ?? ESCURO; g.fillRect(x - larg / 2, y - alt / 2, larg, alt);
-    g.fillStyle = fundo ? ESCURO : '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    linhas.forEach((s, i) => g.fillText(s, x, y - alt / 2 + 13 + i * 18));
+    g.fillStyle = fundo ?? 'rgb(12 14 16 / .82)'; g.fillRect(x - larg / 2, y - alt / 2, larg, alt);
+    g.fillStyle = fundo ? TINTA : '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    linhas.forEach((s, i) => { g.font = letras[i]; g.fillText(s, x, y + (nome ? [-6, 15][i] : 6)); });
     return true;
   }
   const d = {
-    contorno(ps, cor, fecha, { fundo = null, larg = 2.5 } = {}) {
+    contorno(ps, cor, fecha, { fundo = null, larg = 2.5, tracejado = [] } = {}) {
       if (ps.length < 2) return;
       g.beginPath();
       ps.forEach((p, i) => (i ? g.lineTo(...naTela(p)) : g.moveTo(...naTela(p))));
       if (fecha) g.closePath();
       if (fundo) { g.fillStyle = fundo; g.fill(); }
+      risco(cor, larg, tracejado);
+    },
+    /** Linha que só orienta: branca, fina, sem contorno escuro. */
+    leve(ps, fecha, { alfa = 1, larg = 1, tracejado = [] } = {}) {
+      g.beginPath();
+      ps.forEach((p, i) => (i ? g.lineTo(...naTela(p)) : g.moveTo(...naTela(p))));
+      if (fecha) g.closePath();
+      g.strokeStyle = `rgb(255 255 255 / ${alfa})`; g.lineWidth = larg; g.setLineDash(tracejado); g.stroke(); g.setLineDash([]);
+    },
+    /** Medida: linha com um tique atravessado em cada ponta, como numa cota. */
+    medida(p, q, cor, larg = 3, tique = 5) {
+      const [a, b] = [naTela(p), naTela(q)];
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      const [nx, ny] = [(-(b[1] - a[1]) / l) * tique, ((b[0] - a[0]) / l) * tique];
+      g.beginPath();
+      g.moveTo(...a); g.lineTo(...b);
+      for (const [x, y] of [a, b]) { g.moveTo(x - nx, y - ny); g.lineTo(x + nx, y + ny); }
       risco(cor, larg);
     },
+    /** A pessoa aproximou a foto. */
+    ampliada: () => v.k > v.minimo * 1.3,
     alca(p, cor) {
       const [x, y] = naTela(p);
       g.beginPath(); g.arc(x, y, 9, 0, 7); risco(cor, 2.5);
       g.beginPath(); g.arc(x, y, 1.5, 0, 7); g.fillStyle = cor; g.fill();
     },
     /** Texto no meio de um lado. Lado curto demais na tela fica sem. */
-    etiqueta(p, q, s, minimo = 24) {
+    etiqueta(p, q, s, minimo = 24, fundo = null) {
       const [a, b] = [naTela(p), naTela(q)];
-      if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= minimo) placa((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [s]);
+      if (Math.hypot(a[0] - b[0], a[1] - b[1]) >= minimo) placa((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, [s], fundo);
     },
     /** Devolve false quando não coube: já havia outra placa ali. */
     texto: (p, linhas, fundo = null) => placa(...naTela(p), linhas, fundo),
@@ -99,12 +149,18 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar, tocar = nul
     const [W, H] = [palco.clientWidth, palco.clientHeight];
     if (!W) return;
     if (!v || v.W !== W || v.H !== H) enquadrar();
+    if (mira) passoDaMira();
     const r = Math.min(devicePixelRatio || 1, 3);
     if (tela.width !== Math.round(W * r) || tela.height !== Math.round(H * r)) { tela.width = Math.round(W * r); tela.height = Math.round(H * r); }
     g.setTransform(r, 0, 0, r, 0, 0);
     g.clearRect(0, 0, W, H);
     g.drawImage(img, v.x, v.y, img.width * v.k, img.height * v.k);
     ocupados = [];
+    if (mira) {
+      g.fillStyle = 'rgb(12 14 16 / .28)'; g.fillRect(0, 0, W, H);
+      d.medida(...mira.alvo, COR.sei, 5, 9);
+      return;
+    }
     pintar(d);
     if (gesto?.tipo === 'ponto') lupa(gesto.p, gesto.y < LUPA + 60 && gesto.x < W / 2 ? W - LUPA - 8 : 8);
   }
@@ -195,7 +251,19 @@ export function quadro(img, { pontos, criar, tirar, aoMudar, pintar, tocar = nul
   return {
     el: palco,
     desenhar,
-    iniciar() { observador.observe(palco); document.fonts?.ready.then(desenhar); },
+    /** Aproxima a foto da linha `alvo`; `ate()`: até que altura do palco dá para ver. `null` volta a como estava. */
+    mirar(alvo, ate) {
+      if (!alvo === !mira) return;
+      const topo = palco.getBoundingClientRect().top;
+      if (alvo) desenhar();
+      palco.parentElement.classList.toggle('mirando', Boolean(alvo)); // só a foto fica atrás da folha
+      if (alvo) {
+        const de = { ...v, y: v.y + topo - palco.getBoundingClientRect().top };
+        mira = { alvo, ate, antes: { ...v }, de, inicio: performance.now() };
+      } else { v = mira.antes; mira = null; }
+      desenhar();
+    },
+    iniciar() { observador.observe(palco); letrasProntas(desenhar); },
     parar() { observador.disconnect(); clearTimeout(gesto?.relogio); },
   };
 }

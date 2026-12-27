@@ -1,6 +1,6 @@
 // Folha inferior. Fora da câmera usa <dialog> modal. Dentro da realidade aumentada só aparece o que
 // está na raiz do dom-overlay, então a folha é montada lá e o resto do painel fica inerte.
-import { $, h } from './base.js';
+import { $, h, ic } from './base.js';
 
 let atual = null;
 
@@ -9,8 +9,11 @@ export function fecharFolha() {
 }
 export const folhaAberta = () => Boolean(atual);
 
-/** `montar(fechar)` devolve os filhos da folha. O primeiro deve ser um h2. */
-export function abrirFolha(montar, { raiz = null, aoFechar } = {}) {
+/**
+ * `montar(fechar)` devolve os filhos da folha. O primeiro é o h2, ou uma lista com ele e o que vai na
+ * mesma linha. O X do topo é a saída: `sair` diz o que ele faz. `classe`: aparência especial.
+ */
+export function abrirFolha(montar, { raiz = null, aoFechar, sair = 'Cancelar', classe = '' } = {}) {
   fecharFolha();
   const antes = document.activeElement;
   let dialogo;
@@ -32,8 +35,10 @@ export function abrirFolha(montar, { raiz = null, aoFechar } = {}) {
     aoFechar?.();
   };
   atual = { fechar };
-  const filhos = montar(fechar);
-  filhos[0].id = 'ftit';
+  const [topo, ...resto] = montar(fechar);
+  const cab = h('div.cab', null, topo, h('button.ic', { 'aria-label': sair, onclick: fechar }, ic('x')));
+  $('h2', cab).id = 'ftit';
+  const filhos = [cab, ...resto.flat().filter(Boolean)];
   if (raiz) {
     dialogo = h('div.folha.pilha', { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ftit', tabindex: '-1' }, filhos);
     veu = h('div.veu', { onkeydown: (e) => { if (e.key === 'Escape') fechar(); } }, dialogo);
@@ -43,8 +48,8 @@ export function abrirFolha(montar, { raiz = null, aoFechar } = {}) {
     dialogo.focus();
   } else {
     dialogo = $('#folha');
-    dialogo.className = 'folha pilha';
-    dialogo.replaceChildren(...filhos.filter(Boolean));
+    dialogo.className = `folha pilha ${classe}`;
+    dialogo.replaceChildren(...filhos);
     // O aviso de fechamento da folha anterior chega depois que esta já abriu: só vale se estiver fechada.
     dialogo.onclose = () => { if (!dialogo.open) fechar(); };
     dialogo.onclick = (e) => { if (e.target === dialogo && e.clientY < dialogo.getBoundingClientRect().top) fechar(); };
@@ -52,8 +57,6 @@ export function abrirFolha(montar, { raiz = null, aoFechar } = {}) {
   }
   return { fechar, el: dialogo };
 }
-
-export const botaoFechar = (fechar, texto = 'Cancelar') => h('button.b.txt', { onclick: fechar }, texto);
 
 /** Campo com rótulo visível. `el.entrada` dá acesso ao input. */
 export function campo(rotulo, valor, props = {}) {
@@ -63,12 +66,21 @@ export function campo(rotulo, valor, props = {}) {
   return el;
 }
 
+/** Campo de comprimento: o número grande, com o metro fixo ao lado. */
+export function campoDeMedida(rotulo, valor, props = {}) {
+  const el = campo(rotulo, valor, props);
+  el.classList.add('medida');
+  el.append(h('span.cx-medida', null, el.entrada, h('span.un', { 'aria-hidden': 'true' }, 'm')));
+  return el;
+}
+
 export function linhaDeErro() {
   const el = h('p.erro', { role: 'alert' });
   el.dizer = (texto, entrada) => {
     el.textContent = texto;
     entrada?.setAttribute('aria-invalid', 'true');
     entrada?.focus();
+    el.scrollIntoView({ block: 'nearest' }); // em tela baixa o recado ficaria embaixo do botão
   };
   return el;
 }
@@ -77,6 +89,5 @@ export function confirmar({ titulo, texto, sim, fazer }) {
   abrirFolha((fechar) => [
     h('h2', null, titulo), h('p', null, texto),
     h('button.b.perigo', { onclick: () => { fechar(); fazer(); } }, sim),
-    botaoFechar(fechar),
   ]);
 }

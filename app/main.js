@@ -1,5 +1,5 @@
 // Entrada: rotas por #, ciclo de vida das telas e service worker.
-import { $, h, torrada } from './base.js';
+import { $, assentarAviso, h, torrada } from './base.js';
 import { carregar, gravarAgora } from './estado.js';
 import { fecharFolha } from './folha.js';
 import { inicio } from './telas/inicio.js';
@@ -38,6 +38,7 @@ async function mostrar() {
   atual = tela;
   app.replaceChildren(tela);
   tela.aoMostrar?.();
+  assentarAviso();
   if (rota !== ultima) $('h1', app)?.focus({ preventScroll: true });
   ultima = rota;
 }

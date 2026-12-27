@@ -161,12 +161,12 @@ await caso('calibrar: tudo num passo de desfazer, abertura mantém tamanho e alt
   assert.match(await texto(p, '#faixa'), /Estimativa/);
   assert.ok(await p.locator('.estimada').count() > 0, 'tracejado');
   await foto(p, 'planta-estimativa');
-  await p.getByRole('button', { name: 'Calibrar' }).click();
+  await p.getByRole('button', { name: 'Conferir com a trena' }).click();
   await p.getByLabel('Medida real').fill('8');
-  await p.getByRole('button', { name: 'Calibrar planta' }).click();
+  await p.getByRole('button', { name: 'Conferir a planta toda' }).click();
   assert.match(await texto(p, '#folha .erro'), /Bem diferente/);
   await p.getByLabel('Medida real').fill('4,2');
-  await p.getByRole('button', { name: 'Calibrar planta' }).click();
+  await p.getByRole('button', { name: 'Conferir a planta toda' }).click();
   let [a] = await gravado(p);
   assert.equal(a.calibrado, true);
   assert.deepEqual(a.trena, { parede: 0, medida: 4.2 });
@@ -343,6 +343,30 @@ await caso('exportar: CSV, SVG, PNG, impressão e compartilhar', async () => {
   await p.context().close();
 });
 
+await caso('início: o total soma as áreas como estão escritas; canteiro e parede ficam de fora', async () => {
+  const p = await abrir(b, s.url);
+  await criarManual(p, { largura: '2', comprimento: '2' });
+  await p.evaluate(() => { location.hash = '#/'; });
+  await p.waitForSelector('.prancha');
+  await p.evaluate(async () => {
+    const d = await import(`${location.pathname}nucleo/dados.js`);
+    const [proj] = await d.listarProjetos();
+    const [a] = await d.listarAmbientes(proj.id);
+    const reto = (w, h) => [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => ({ x, y }));
+    // 26,18 + 4,96 = 31,14: arredondar só no fim daria 31,1 embaixo de 26,2 e 5,0
+    const lista = [['Concreto', 'area', 5.95, 4.4], ['Tijolo', 'area', 1.24, 4], ['Verde', 'canteiro', 1, 1.4], ['Muro', 'parede', 3, 2.8]];
+    for (const [nome, tipo, w, h] of lista) await d.salvarAmbiente({ ...a, id: crypto.randomUUID(), nome, tipo, peDireito: null, cantos: reto(w, h) });
+    await d.excluirAmbiente(a.id);
+  });
+  await p.reload();
+  await p.waitForSelector('.prancha a >> nth=3');
+  assert.match(await texto(p, '.soma'), /31,2 m²/);
+  assert.deepEqual((await p.locator('.prancha .v').allTextContents()).map((t) => t.replace(/\s/g, ' ')).sort(), ['1,4 m²', '26,2 m²', '5,0 m²', '8,4 m²']);
+  await foto(p, 'inicio-total');
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
 await caso('projetos: criar, renomear, excluir com confirmação; cópia e restauração com aviso', async () => {
   const p = await abrir(b, s.url);
   await criarManual(p, { largura: '4', comprimento: '3', nome: 'Sala' });
@@ -428,7 +452,7 @@ await caso('offline, sem tocar nos caches de outro app, e atualização que não
   await p.context().setOffline(true);
   await p.reload();
   await p.waitForSelector('#desenho svg');
-  assert.equal(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('600 16px "Barlow Semi Condensed"'))), true);
+  assert.equal(await p.evaluate(() => document.fonts.ready.then(() => document.fonts.check('600 16px "Barlow Condensed"'))), true);
   // Todos os módulos usados estão na lista: nada foi buscado na rede.
   const usados = await p.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.startsWith('http')).map((r) => r.name));
   assert.ok(usados.length > 25);

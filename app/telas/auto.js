@@ -1,41 +1,30 @@
 // Medir por foto sem marcar nada: o app acha piso, paredes e vãos e mostra as medidas em cima deles.
 // A pessoa toca numa medida que sabe, digita o valor, e todas as outras e as áreas aparecem.
 // Uma segunda foto do mesmo lugar completa o que a primeira não mostra. A aba 3D junta tudo.
-import { cm, digitado, h, ic, m2, n, NBSP, num, recado, torrada } from '../base.js';
+import { cm, digitado, h, ic, m2, n, NBSP, num, plural, recado, somar1, torrada } from '../base.js';
 import { agrupar, calcular, donoDe, sabidas } from '../conjunto.js';
-import { abrirFolha, botaoFechar, campo, confirmar, linhaDeErro } from '../folha.js';
+import { abrirFolha, campo, campoDeMedida, confirmar, linhaDeErro } from '../folha.js';
 import { em, encaixar, ler, novaFoto, parar } from '../leitura.js';
-import { quadro } from '../quadro.js';
-import { relevo } from '../relevo.js';
-import { botaoIcone } from './comum.js';
+import { COR, quadro } from '../quadro.js';
+import { dentro, lugares, materiais, OLHAR, relevo } from '../relevo.js';
+import { botaoIcone, opcao, valorDaFita } from './comum.js';
 import { guardarMedicao } from './medir.js';
 
-const COR = { sei: '#6ea8ff', ruim: '#ff8a7a', conta: '#ffcb2e', outra: '#ffffff', canteiro: '#9be07a' };
-const TITULO = { altura: 'Altura', piso: 'Largura', parede: 'Largura ou altura do vão' };
+const NOME = { altura: 'Altura', piso: 'Largura', parede: 'Largura ou altura do vão' };
+const TITULO = { altura: 'Altura desta parede', piso: 'Largura deste piso', parede: NOME.parede };
+const FUNDO = { piso: 'rgb(255 199 31 / .13)', canteiro: 'rgb(134 180 105 / .22)' };
+const PEQUENA = 0.8; // m: medida calculada menor que isto só aparece com a foto ampliada
+const VAIVEM_MS = 1600; // a fita enquanto não há andamento para mostrar
 const PODE_ERRAR = 0.15;
 
 /** `base`: { foto, focal35 }. */
-export const trabalhoAutomatico = (base) => ({ tipo: 'auto', fotos: [novaFoto(base)], aba: 0, grupos: [], junta: null, encaixe: null, olhar: { alto: 0.95, volta: 0, perto: 1.2 } });
+export const trabalhoAutomatico = (base) => ({ tipo: 'auto', fotos: [novaFoto(base)], aba: 0, grupos: [], junta: null, encaixe: null, olhar: { ...OLHAR }, lista: false, saiu: false });
 
-/** Centro de massa do contorno. */
-function centro(ps) {
-  let [s, x, y] = [0, 0, 0];
-  ps.forEach((a, i) => { const b = ps[(i + 1) % ps.length]; const c = a.x * b.y - b.x * a.y; s += c; x += (a.x + b.x) * c; y += (a.y + b.y) * c; });
-  return s ? { x: x / (3 * s), y: y / (3 * s) } : { ...ps[0] };
-}
-function dentro(p, ps) {
-  let d = false;
-  ps.forEach((a, i) => { const b = ps[(i + 1) % ps.length]; if ((a.y > p.y) !== (b.y > p.y) && p.x < a.x + ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y)) d = !d; });
-  return d;
-}
 function ateLinha(p, { a, b }) {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   const s = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
   return Math.hypot(p.x - a.x - dx * s, p.y - a.y - dy * s);
 }
-/** No meio; se já houver algo ali, um pouco para o lado de algum canto. */
-const lugares = (ps) => { const c = centro(ps); return [c, ...[0.3, 0.5].flatMap((s) => ps.map((p) => ({ x: c.x + (p.x - c.x) * s, y: c.y + (p.y - c.y) * s }))).filter((p) => dentro(p, ps))]; };
-
 /**
  * `largar`: outra foto. `pronto`: gravou. `aMao(t)`: segue marcando à mão a partir do que já há.
  * `abrir(camera)`: pede uma foto à pessoa -> { foto, focal35 }. `redesenhar`: monta a tela de novo.
@@ -59,12 +48,18 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   const titulo = h('b');
   const texto = h('span');
   const barra = h('progress', { max: '1', 'aria-label': 'Andamento' });
-  const leitura = h('p.leitura', { role: 'status' });
-  const itens = h('div.itens');
-  const botoes = h('div.par.dupla');
+  const guia = h('div.guia', { role: 'status' }, titulo, texto, barra);
+  const itens = h('ul.itens', { 'aria-label': 'Áreas' });
+  const puxador = h('button.puxador', { hidden: true, onclick: () => { t.lista = !t.lista; mudou(); } });
+  const painel = h('div.painel-base', null, puxador, itens);
+  const leitura = h('p.leitura.so-leitor', { role: 'status' });
+  const fita = h('div.fita', null, leitura);
+  const pe = h('div.pe.sobre');
   const abas = h('div.modos.fotos', { role: 'group', 'aria-label': 'Fotos' });
+  const mais = botaoIcone('menu', 'Mais opções', folhaMais);
+  let vaivem = null;
 
-  const q = em3d ? relevo({ cena: () => contas.cena(), textos: textos3d, aoTocar: folhaArea, olhar: t.olhar }) : quadro(f.foto, {
+  const q = em3d ? relevo({ cena: () => contas.cena(), area: (g) => contas.area(g)?.valor ?? null, aoTocar: folhaArea, olhar: t.olhar, folga: () => ({ topo: guia.offsetTop + guia.offsetHeight + 12, base: innerHeight > 700 ? 56 : 40, lados: 40 }) }) : quadro(f.foto, {
     pontos: () => (vez ? vez[t.aba] : ajuste?.pontos ?? []),
     criar(p) {
       if (!vez || t.encaixe.procurando || vez[t.aba].length > t.encaixe.numero) return null;
@@ -79,7 +74,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
 
   function tocar(p, raio) {
     if (!lida() || ajuste) return;
-    const perto = f.vaos.map((v) => {
+    const perto = f.vaos.filter((v) => !v.oculta).map((v) => {
       const o = v.visto && em(v, v.visto); // rótulo que não coube não recebe toque; a linha, sim
       return { v, d: Math.min(o ? Math.hypot(o.x - p.x, o.y - p.y) : Infinity, ateLinha(p, v) + raio * 0.7) };
     }).filter((o) => o.d < raio * 1.2).sort((a, b) => a.d - b.d)[0];
@@ -100,32 +95,34 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     }
     if (!lida()) return;
     for (const r of f.regioes) r.visto = null;
-    const mostrar = ajuste ? [ajuste.alvo] : null;
-    const feitosNoPiso = new Set();
-    for (const r of f.regioes) {
-      if (mostrar && !mostrar.includes(r)) continue;
-      const g = donoDe(t, r);
-      const conta = g?.conta;
-      if (r.tipo === 'piso' && !ajuste) { // o mesmo piso pode ter sido achado em pedaços
-        if (feitosNoPiso.has(g)) continue;
-        feitosNoPiso.add(g);
-      }
-      d.contorno(r.tipo === 'piso' && !ajuste ? contas.naFoto(f, g) : r.pontos, conta ? COR.conta : COR.outra, true, { larg: conta ? 2.5 : 1, fundo: conta ? 'rgba(255,203,46,.25)' : r.tipo === 'piso' ? null : 'rgba(110,168,255,.10)' });
+    if (ajuste) {
+      const { alvo, pontos } = ajuste;
+      if (alvo.pontos) d.contorno(pontos, COR.conta, true, { fundo: FUNDO.piso }); else d.medida(alvo.a, alvo.b, COR.sei);
+      pontos.forEach((p) => d.alca(p, alvo.pontos ? COR.conta : COR.sei));
+      return;
     }
-    const canteiros = ajuste ? [] : t.grupos.filter((g) => g.tipo === 'canteiro').map((g) => ({ g, ps: contas.naFoto(f, g) })).filter(({ ps }) => ps.length > 2);
-    for (const { g, ps } of canteiros) d.contorno(ps, g.conta ? COR.canteiro : COR.outra, true, { larg: g.conta ? 2.5 : 1, fundo: null });
+    const area = (ps, conta, tipo) => (conta ? d.contorno(ps, tipo === 'canteiro' ? COR.canteiro : COR.conta, true, { fundo: FUNDO[tipo] ?? FUNDO.piso })
+      : tipo === 'parede' ? d.leve(ps, true, { alfa: 0.55 }) : d.contorno(ps, COR.outra, true, { larg: 1.5, tracejado: [6, 4] }));
+    for (const r of f.regioes.filter((o) => o.tipo !== 'piso')) area(r.pontos, donoDe(t, r)?.conta, 'parede');
+    // O mesmo piso pode ter sido achado em pedaços: um contorno só.
+    for (const g of new Set(f.regioes.filter((r) => r.tipo === 'piso').map((r) => donoDe(t, r)))) if (g) area(contas.naFoto(f, g), g.conta, 'piso');
+    const canteiros = t.grupos.filter((g) => g.tipo === 'canteiro').map((g) => ({ g, ps: contas.naFoto(f, g) })).filter(({ ps }) => ps.length > 2);
+    for (const { g, ps } of canteiros) area(ps, g.conta, 'canteiro');
+
+    const valores = new Map(f.vaos.map((v) => [v, v.valor ?? vista()?.medir(v)?.valor ?? 0]));
+    const ruim = (v) => !contas.combina(f, v);
     for (const v of f.vaos) {
-      if (mostrar && !mostrar.includes(v)) continue;
-      d.contorno([v.a, v.b], !contas.combina(f, v) ? COR.ruim : v.valor || !tem() ? COR.sei : COR.outra, false, { larg: v.valor || !tem() ? 3 : 1.5 });
+      v.oculta = tem() && !v.valor && valores.get(v) < PEQUENA && !d.ampliada();
+      if (v.oculta) continue;
+      if (v.valor || !tem()) d.medida(v.a, v.b, ruim(v) ? COR.ruim : COR.sei, v.valor && !ruim(v) ? 2.5 : 3);
+      else d.leve([v.a, v.b], false, { larg: 1.25, tracejado: [3, 3] });
     }
-    if (ajuste) { ajuste.pontos.forEach((p) => d.alca(p, COR.conta)); return; }
     const rotulo = (v) => {
-      const valor = v.valor ?? vista()?.medir(v)?.valor;
-      if (!valor && tem()) return;
-      const linhas = [valor ? `${n(valor)} m` : v.tipo === 'altura' ? 'altura ?' : 'largura ?'];
-      v.visto = [v.onde, 0.5, 0.35, 0.65, 0.2, 0.8].find((s) => d.texto(em(v, s), linhas, v.valor ? COR.sei : null)) ?? null;
+      const valor = valores.get(v);
+      const frase = valor ? `${ruim(v) ? '! ' : ''}${n(valor)} m` : tem() || v.oculta ? null : v.tipo === 'altura' ? 'altura ?' : 'largura ?';
+      v.visto = frase && !v.oculta ? [v.onde, 0.5, 0.35, 0.65, 0.2, 0.8].find((s) => d.texto(em(v, s), [frase], ruim(v) ? COR.ruim : v.valor || !tem() ? COR.sei : null)) ?? null : null;
     };
-    // O que a pessoa digitou, depois as áreas, e o resto onde couber. Ampliar a foto abre espaço.
+    // O que a pessoa digitou, depois as áreas, e o resto da maior para a menor, onde couber.
     f.vaos.filter((v) => v.valor).forEach(rotulo);
     const feitos = new Set();
     for (const r of tem() ? [...f.regioes].sort((a, b) => Math.abs(tamanho(b)) - Math.abs(tamanho(a))) : []) {
@@ -133,32 +130,12 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       const a = g && !feitos.has(g) && contas.area(g);
       if (!a || (r.tipo !== 'piso' && !g.conta)) continue;
       feitos.add(g);
-      r.visto = lugares(r.tipo === 'piso' ? contas.naFoto(f, g) : r.pontos).find((p) => d.texto(p, [g.nome, m2(a.valor)]));
+      r.visto = lugares(r.tipo === 'piso' ? contas.naFoto(f, g) : r.pontos).find((p) => d.texto(p, [g.nome, m2(a.valor)], g.conta ? COR.conta : COR.outra));
     }
-    for (const { g, ps } of tem() ? canteiros : []) lugares(ps).find((p) => d.texto(p, [g.nome, m2(contas.area(g).valor)]));
-    f.vaos.filter((v) => !v.valor).forEach(rotulo);
+    for (const { g, ps } of tem() ? canteiros : []) lugares(ps).find((p) => d.texto(p, [g.nome, m2(contas.area(g).valor)], g.conta ? COR.canteiro : COR.outra));
+    f.vaos.filter((v) => !v.valor).sort((a, b) => valores.get(b) - valores.get(a)).forEach(rotulo);
   }
   const tamanho = ({ pontos: ps }) => ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0);
-
-  /** Nome e área no meio, e o comprimento dos lados que importam. */
-  function textos3d() {
-    const pisos = t.grupos.filter((g) => g.tipo !== 'parede');
-    const areas = pisos.map((g) => { const a = contas.area(g); return { em: lugares(contas.contorno(g)), linhas: a ? [g.nome, m2(a.valor)] : [g.nome] }; });
-    if (!tem()) return areas;
-    const vistos = [];
-    const lados = [...pisos].sort((a, b) => b.conta - a.conta).flatMap((g) => {
-      const ps = contas.contorno(g);
-      return ps.map((a, i) => {
-        const b = ps[(i + 1) % ps.length];
-        return { l: Math.hypot(a.x - b.x, a.y - b.y), em: [0.5, 0.3, 0.7, 0.15, 0.85].map((s) => ({ x: a.x + (b.x - a.x) * s, y: a.y + (b.y - a.y) * s })) };
-      });
-    }).filter(({ l, em: [m] }) => {
-      // O lado que dois pisos dividem é escrito uma vez só.
-      if (l < 0.2 || vistos.some((v) => Math.abs(v.l - l) < 0.05 && Math.hypot(v.m.x - m.x, v.m.y - m.y) < 0.1)) return false;
-      return vistos.push({ l, m });
-    }).sort((a, b) => b.l - a.l).map(({ em: onde, l }) => ({ em: onde, linhas: [`${n(l)} m`] }));
-    return [...areas, ...lados];
-  }
 
   function mudou() {
     if (t.fotos[0].estado === 'pronto') {
@@ -166,12 +143,28 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       contas = calcular(t);
     }
     montarAbas();
-    barra.hidden = f.estado !== 'lendo' && !(t.encaixe?.procurando && !em3d && (vez || !lida()));
-    itens.replaceChildren();
+    const lendo = f.estado === 'lendo' || Boolean(t.encaixe?.procurando && !em3d && !lida());
+    barra.hidden = !lendo;
     leitura.textContent = '';
+    clearInterval(vaivem);
     if (ajuste) telaAjuste(); else if (vez || (t.encaixe && !em3d && !lida())) telaEncaixe(); else if (em3d || lida()) telaPronta(); else telaLendo();
     if (em3d) q.refazer(); else q.desenhar();
   }
+  /** Quatro partes: guia, lista, fita e botões. Cada estado usa as suas; lendo, a guia fica dentro da fita. */
+  function partes({ lista = false, saiu = null, resultado = false, botoes = [] }) {
+    painel.hidden = !lista;
+    mais.hidden = !lista;
+    pe.hidden = !botoes.length;
+    pe.replaceChildren(...(botoes.length > 1 ? [h('div.lado-a-lado', null, botoes)] : botoes));
+    fita.hidden = saiu == null && !resultado;
+    fita.classList.toggle('enrolada', saiu != null);
+    fita.classList.remove('vaivem');
+    if (saiu != null) fita.style.setProperty('--saiu', saiu);
+    const naFita = saiu != null && !lista;
+    if (naFita !== fita.contains(guia)) { if (naFita) encherFita(guia); else q.el.before(guia); }
+  }
+
+  const encherFita = (...partesDela) => { while (leitura.nextSibling) leitura.nextSibling.remove(); fita.append(...partesDela); };
 
   function montarAbas() {
     abas.hidden = t.fotos[0].estado !== 'pronto' || Boolean(ajuste);
@@ -182,9 +175,10 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
 
   // ---------- estados da leitura ----------
   const tirarSegunda = () => { parar(segunda); t.fotos.pop(); t.junta = null; t.encaixe = null; t.fotos[0].t = t.fotos[0].lida; t.aba = 0; agrupar(t); redesenhar(); };
+  const marcarAMao = () => { t.fotos.forEach(parar); aMao(t); };
   function telaLendo() {
     const outra = f === segunda;
-    const desistir = outra ? h('button.b.dois', { onclick: tirarSegunda }, 'Remover esta foto') : h('button.b.dois', { onclick: () => { parar(f); aMao(t); } }, 'Marcar à mão');
+    const desistir = outra ? h('button.b.dois', { onclick: tirarSegunda }, 'Remover esta foto') : h('button.b.dois', { onclick: marcarAMao }, 'Marcar à mão');
     const TEXTOS = {
       rede: ['Não consegui baixar o reconhecimento', 'Ele é baixado uma vez só. Confira a internet e tente de novo, ou marque à mão.'],
       falhou: ['Não consegui ler esta foto', 'O celular pode estar sem memória livre. Feche outros aplicativos e tente de novo, ou marque à mão.'],
@@ -192,14 +186,14 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     };
     if (f.estado !== 'lendo') {
       [titulo.textContent, texto.textContent] = TEXTOS[f.estado];
-      botoes.replaceChildren(desistir, f.estado === 'nada' ? h('button.b', { onclick: outra ? () => { tirarSegunda(); folhaOutra(); } : largar }, 'Outra foto') : h('button.b', { onclick: () => { comecar(f); mudou(); } }, 'Tentar de novo'));
+      partes({ saiu: 0, botoes: [desistir, f.estado === 'nada' ? h('button.b', { onclick: outra ? () => { tirarSegunda(); folhaOutra(); } : largar }, 'Outra foto') : h('button.b', { onclick: () => { comecar(f); mudou(); } }, 'Tentar de novo')] });
       return;
     }
     barra.value = f.parte;
     const baixando = f.etapa === 'baixar' && f.parte > 0;
     titulo.textContent = baixando ? `Baixando o reconhecimento: ${n(f.parte * 100, 0)}%` : outra ? 'Reconhecendo a segunda foto' : 'Reconhecendo a foto';
     texto.textContent = baixando ? 'São 66 MB, só na primeira vez. Depois funciona sem internet.' : 'Procurando piso, paredes, portão e portas. A foto não sai do celular.';
-    botoes.replaceChildren(desistir);
+    partes({ saiu: f.parte, botoes: [desistir] });
   }
   function comecar(foto) {
     ler(foto, () => {
@@ -230,7 +224,14 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       barra.removeAttribute('value');
       titulo.textContent = 'Juntando as duas fotos';
       texto.textContent = 'Procurando as mesmas marcas do piso nas duas. Pode levar meio minuto.';
-      botoes.replaceChildren(h('button.b.dois', { onclick: tirarSegunda }, 'Cancelar'));
+      partes({ saiu: 0.5, botoes: [h('button.b.dois', { onclick: tirarSegunda }, 'Cancelar')] });
+      if (!matchMedia('(prefers-reduced-motion:reduce)').matches) {
+        let ida = true;
+        const mexer = () => { fita.style.setProperty('--saiu', ida ? 0.9 : 0.1); ida = !ida; };
+        fita.classList.add('vaivem');
+        mexer();
+        vaivem = setInterval(mexer, VAIVEM_MS);
+      }
       return;
     }
     const marcado = e.pontos[t.aba].length > e.numero;
@@ -238,7 +239,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     texto.textContent = t.aba === 0
       ? `${e.falhou ? 'Esses pontos não encaixaram. ' : e.numero ? '' : 'Não consegui juntar sozinho. '}Toque num ponto do piso que apareça nas duas fotos, como um canto${e.numero ? ', longe do primeiro' : ''}.`
       : 'Toque exatamente no mesmo lugar do piso. Arraste para acertar com a lupa.';
-    botoes.replaceChildren(h('button.b.dois', { onclick: tirarSegunda }, 'Remover 2ª foto'), h('button.b', {
+    partes({ botoes: [h('button.b.dois', { onclick: tirarSegunda }, 'Remover 2ª foto'), h('button.b', {
       'aria-disabled': String(!marcado),
       onclick: () => {
         if (e.pontos[t.aba].length <= e.numero) return;
@@ -246,43 +247,82 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
         else if (e.numero === 0) { t.aba = 0; e.numero = 1; } else { juntarFotos(e.pontos); return; }
         redesenhar();
       },
-    }, 'Próximo'));
+    }, 'Próximo')] });
   }
 
   // ---------- lida ----------
   function telaPronta() {
     const ruim = t.fotos.some((o) => sabidas(o).some((v) => !contas.combina(o, v)));
-    const dizer = (a, b) => { titulo.textContent = a; texto.textContent = b; };
+    const dizer = (a, ...b) => { titulo.textContent = a; texto.replaceChildren(...b); };
     if (contas.problema) dizer('Algo não bate', contas.problema);
     else if (ruim) dizer('As medidas não combinam', 'Alguma foi digitada errada ou está com as pontas fora do lugar. Toque nela para conferir.');
-    else if (em3d && t.junta) dizer('As duas fotos juntas', tem() ? 'Confira em Foto 1 e Foto 2 se o contorno amarelo bate com o piso. Aqui, um dedo gira e dois ampliam.' : 'Volte a uma das fotos e toque numa medida que você sabe. Vale para as duas.');
-    else if (em3d) dizer('A área em 3D', tem() ? 'Um dedo gira, dois ampliam. Uma segunda foto, de outro canto, completa o que falta.' : 'Volte à foto e toque numa medida que você sabe para ver os metros.');
-    else if (!tem()) dizer('Toque numa medida que você sabe', 'Cada linha azul é uma altura ou largura. Digite o valor de uma e o app calcula o resto.');
-    else dizer('Áreas calculadas', 'Toque em outra medida para pôr o valor real e errar menos. Toque numa área para incluir, tirar ou dar nome.');
+    else if (em3d && t.junta) dizer('As duas fotos juntas', tem() ? 'Confira o contorno em Foto 1 e Foto 2. Um dedo gira, dois ampliam.' : 'Volte a uma das fotos e toque numa medida que você sabe. Vale para as duas.');
+    else if (em3d) dizer('A área em 3D', tem() ? 'Um dedo gira, dois ampliam. Uma segunda foto completa o que falta.' : 'Volte à foto e toque numa medida que você sabe para ver os metros.');
+    else if (!tem()) dizer('Toque numa medida que você sabe', h('i.toque'), 'Uma altura ou largura basta. O app calcula o resto.');
+    else dizer('Áreas calculadas', 'Toque numa área ou medida para corrigir. Mais um valor real diminui o erro.');
+    partes({ lista: true, ...(tem() ? resultado() : { saiu: contas.problema ? 0 : 0.09 }) });
+    if (!tem()) encherFita(...faltando('Falta uma medida', contas.problema ? 'Os m² voltam quando elas baterem.' : 'Os m² aparecem aqui.'));
+    listar();
+  }
+  const faltando = (a, b) => [h('p.falta', null, a, h('span', null, b)), h('button.b', { 'aria-disabled': 'true' }, 'Salvar')];
+
+  /** Enche a fita com o total e diz como ela fica. */
+  function resultado() {
     const canteiros = contados().filter((g) => g.tipo === 'canteiro');
     const somados = contados().filter((g) => g.tipo !== 'canteiro');
     const medidas = somados.map(contas.area);
-    if (tem() && medidas.length && !medidas.includes(null)) {
-      const valor = medidas.reduce((s, x) => s + x.valor, 0);
-      const erro = medidas.reduce((s, x) => s + x.erro, 0);
-      leitura.textContent = `${medidas.length > 1 ? 'Total' : somados[0].nome}: ${m2(valor)}${erro > PODE_ERRAR * valor ? '. Estimativa: ponha mais uma medida' : `, pode errar uns ${m2(Math.max(0.1, erro))}`}`;
+    const semMedida = somados.find((g, i) => !medidas[i]);
+    const verde = canteiros.length ? somar1(canteiros.map((g) => contas.area(g).valor)) : 0;
+    if (semMedida || !contados().length) {
+      encherFita(...(semMedida ? faltando(`Não dá para medir: ${semMedida.nome}`, 'Acerte o contorno ou tire da conta.') : faltando('Nenhuma área contada', 'Toque numa área da lista para somar.')));
+      return { saiu: 0.09 };
     }
-    if (tem() && canteiros.length) leitura.textContent += `${leitura.textContent ? '. ' : ''}Canteiro à parte: ${m2(canteiros.reduce((s, g) => s + contas.area(g).valor, 0))}`;
-    itens.replaceChildren(...t.grupos.map((g) => {
-      const a = contas.area(g);
-      return h('button', { 'aria-pressed': String(g.conta), 'aria-label': `${g.nome}${a ? `, ${m2(a.valor)}` : ''}. ${g.conta ? 'Tirar da conta' : 'Contar'}`, onclick: () => { g.conta = !g.conta; mudou(); } }, `${g.nome}${a ? `: ${m2(a.valor)}` : ''}`);
-    }));
-    const pode = tem() && contados().length > 0 && !medidas.includes(null);
-    botoes.replaceChildren(
-      t.junta ? h('button.b.dois', { onclick: () => confirmar({ titulo: 'Remover a segunda foto?', texto: 'As medidas digitadas nela serão perdidas. A primeira foto continua.', sim: 'Remover foto', fazer: tirarSegunda }) }, 'Remover 2ª foto')
-        : h('button.b.dois', { onclick: () => { parar(segunda); aMao(t); } }, 'Marcar à mão'),
-      h('button.b', { 'aria-disabled': String(!pode), onclick: concluir }, 'Salvar'),
-    );
+    let [numero, margem] = [verde, 'de canteiro, fora do piso'];
+    if (medidas.length) {
+      numero = somar1(medidas.map((a) => a.valor));
+      const erro = medidas.reduce((s, x) => s + x.erro, 0);
+      const alta = erro > PODE_ERRAR * numero;
+      const uns = `pode errar uns ${m2(Math.max(0.1, erro))}`;
+      const oQue = somados.every((g) => g.tipo === 'piso') ? 'de piso, ' : somados.every((g) => g.tipo === 'parede') ? 'de parede, ' : '';
+      margem = alta ? 'Estimativa. Ponha mais uma medida.' : oQue + uns;
+      leitura.textContent = `${medidas.length > 1 ? 'Total' : somados[0].nome}: ${m2(numero)}${alta ? '. Estimativa: ponha mais uma medida' : `, ${uns}`}`;
+    }
+    if (canteiros.length) leitura.textContent += `${leitura.textContent ? '. ' : ''}Canteiro à parte: ${m2(verde)}`;
+    const conta = valorDaFita(n(numero, 1), 'm²', margem);
+    conta.setAttribute('aria-hidden', 'true'); // quem ouve a tela tem a frase inteira em `leitura`
+    encherFita(conta, h('button.b', { onclick: concluir }, 'Salvar'));
+    fita.classList.toggle('saindo', !t.saiu); // corre só na primeira vez
+    t.saiu = true;
+    return { resultado: true };
   }
+
+  function listar() {
+    const foco = [...itens.querySelectorAll('button')].indexOf(document.activeElement);
+    const cores = materiais(t.grupos.map((g) => g.tipo));
+    puxador.hidden = !em3d;
+    itens.hidden = em3d && !t.lista;
+    itens.replaceChildren(...t.grupos.map((g, i) => {
+      const a = contas.area(g);
+      const li = h('li', null,
+        h('button.conta-area', { 'aria-pressed': String(g.conta), 'aria-label': `${g.nome}${a ? `, ${m2(a.valor)}` : ''}. ${g.conta ? 'Tirar da conta' : 'Contar'}`, onclick: () => { g.conta = !g.conta; mudou(); } },
+          h('span.cx', null, ic('ok')), h('span.nm', null, g.nome, g.tipo === 'canteiro' && h('small', null, 'à parte, não soma no piso')), h('span.vl', null, a && m2(a.valor))),
+        botaoIcone('editar', `Editar ${g.nome}`, () => folhaArea(g, em3d ? null : g.membros.find((m) => t.fotos[m.foto] === f)?.r ?? null)));
+      li.style.setProperty('--cor', `var(${cores[i]})`);
+      return li;
+    }));
+    if (foco >= 0) itens.querySelectorAll('button')[foco]?.focus({ preventScroll: true });
+    if (!em3d) return;
+    const amostras = t.grupos.map((g, i) => ({ g, cor: cores[i] })).filter(({ g }) => g.conta).slice(0, 5).map(({ cor }) => { const el = h('i'); el.style.setProperty('--cor', `var(${cor})`); return el; });
+    const quantas = contados().length;
+    puxador.setAttribute('aria-expanded', String(t.lista));
+    puxador.replaceChildren(h('span.amostras', { 'aria-hidden': 'true' }, amostras),
+      h('span.t', null, `${quantas ? plural(quantas, 'área', 'áreas') : 'Nenhuma área contada'}${contados().some((g) => g.tipo === 'canteiro') ? ', canteiro à parte' : ''}`), ic('sobe'));
+  }
+
   function telaAjuste() {
-    titulo.textContent = ajuste.pontos.length === 2 ? 'Arraste as pontas' : 'Arraste os cantos';
+    titulo.textContent = ajuste.alvo.pontos ? 'Arraste os cantos' : 'Arraste as pontas';
     texto.textContent = 'Dois dedos ampliam a foto. A lupa mostra o ponto exato.';
-    botoes.replaceChildren(h('button.b', { onclick: fimDoAjuste }, 'Pronto'));
+    partes({ botoes: [h('button.b', { onclick: fimDoAjuste }, 'Pronto')] });
   }
   function ajustar(alvo) {
     const antes = alvo.pontos;
@@ -303,6 +343,15 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   }
 
   // ---------- folhas ----------
+  function folhaMais() {
+    abrirFolha((fechar) => [
+      h('h2', null, 'Opções'),
+      h('div', null,
+        t.junta ? opcao('lixo', 'Remover 2ª foto', 'A primeira continua', () => confirmar({ titulo: 'Remover a segunda foto?', texto: 'As medidas digitadas nela serão perdidas. A primeira foto continua.', sim: 'Remover foto', fazer: tirarSegunda }))
+          : opcao('esq', 'Marcar à mão', 'Você contorna o piso com o dedo', () => { fechar(); marcarAMao(); }),
+        opcao('foto', 'Trocar de foto', 'Começa de novo com outra', () => { fechar(); sair(); })),
+    ], { sair: 'Fechar' });
+  }
   function folhaOutra() {
     abrirFolha((fechar) => {
       const pegar = (camera) => async () => {
@@ -318,53 +367,63 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
         h('p.apoio', null, 'Do mesmo lugar, de outro canto. Um bom pedaço do piso precisa aparecer nas duas, e nada pode ter mudado de lugar.'),
         h('button.b', { onclick: pegar(true) }, ic('cam'), 'Tirar foto'),
         h('button.b.dois', { onclick: pegar(false) }, 'Escolher da galeria'),
-        botaoFechar(fechar),
       ];
     });
   }
   function folhaMedida(v) {
     const m = v.valor ? null : vista()?.medir(v);
-    abrirFolha((fechar) => {
-      const valor = campo('Valor real (m)', v.valor ? digitado(v.valor) : '', { placeholder: v.tipo === 'altura' ? '2,80' : '1,00', autofocus: true });
+    const { el: folha } = abrirFolha((fechar) => {
+      const valor = campoDeMedida('Valor real (m)', v.valor ? digitado(v.valor) : '', { placeholder: v.tipo === 'altura' ? '2,80' : '1,00', autofocus: true });
       const erro = linhaDeErro();
       const ok = (e) => {
         e.preventDefault();
         const x = num(valor.entrada.value);
         if (!x) erro.dizer(`Digite a medida em metros. Ex.: ${valor.entrada.placeholder}`, valor.entrada);
         else if (x > 50) erro.dizer(`${valor.entrada.value} m é grande demais. Confira a vírgula.`, valor.entrada);
-        else { v.valor = x; fechar(); mudou(); }
+        else { fechar(); v.valor = x; mudou(); }
       };
       return [
         h('h2', null, TITULO[v.tipo]),
         m && h('p.apoio', null, `Pela foto: ${n(m.valor)}${NBSP}m, pode errar uns ${cm(Math.max(0.01, m.erro))}. Se medir com a trena, ponha o valor certo.`),
         h('form.pilha', { onsubmit: ok, novalidate: true }, valor, erro, h('button.b', { type: 'submit' }, 'Usar esta medida')),
         h('button.b.txt', { onclick: () => { fechar(); ajustar(v); } }, 'Acertar as pontas na foto'),
-        v.valor && h('button.b.txt', { onclick: () => { v.valor = null; fechar(); mudou(); } }, 'Tirar este valor'),
-        botaoFechar(fechar),
-      ].filter(Boolean);
-    });
+        v.valor && h('button.b.txt', { onclick: () => { fechar(); v.valor = null; mudou(); } }, 'Tirar este valor'),
+      ];
+    }, { classe: 'sobre-foto', aoFechar: () => q.mirar(null) });
+    q.mirar([v.a, v.b], () => folha.getBoundingClientRect().top - q.el.getBoundingClientRect().top);
+  }
+  /** Os lados da área, em metros, ou [] quando ainda não há medida. */
+  function lados(g) {
+    if (!tem()) return [];
+    let ps;
+    try { ps = g.tipo === 'parede' ? contas.gravavel(g).cantos : contas.contorno(g); } catch { return []; }
+    return ps.map((a, i) => { const b = ps[(i + 1) % ps.length]; return Math.hypot(a.x - b.x, a.y - b.y); }).filter((l) => l >= 0.05);
   }
   /** `r`: o pedaço tocado nesta foto; no 3D não há. */
   function folhaArea(g, r = null) {
     if (!g) return;
     abrirFolha((fechar) => {
       const nome = campo('Nome', g.nome, { inputmode: 'text', maxlength: '60', autocapitalize: 'sentences' });
-      const conta = h('input', { type: 'checkbox', checked: g.conta });
+      const conta = h('input', { type: 'checkbox', role: 'switch', checked: g.conta });
       const ok = (e) => { e.preventDefault(); g.nome = nome.entrada.value.trim() || g.nome; g.conta = conta.checked; fechar(); mudou(); };
       const a = contas.area(g);
       const sugestoes = g.tipo === 'piso' ? ['Concreto', 'Intertravado', 'Garagem', 'Calçada', 'Quintal'] : g.tipo === 'canteiro' ? ['Canteiro', 'Jardim', 'Horta', 'Grama'] : ['Parede', 'Muro', 'Portão', 'Porta'];
+      const amostra = h('i.amostra');
+      amostra.style.setProperty('--cor', `var(${materiais(t.grupos.map((o) => o.tipo))[t.grupos.indexOf(g)]})`);
+      const nota = (icone, frase) => h('p.nota', null, ic(icone), h('span', null, frase));
+      const medidos = lados(g).map((l) => `${n(l)}${NBSP}m`);
       return [
-        h('h2', null, a ? `${g.nome}: ${m2(a.valor)}` : g.nome),
-        g.tipo === 'canteiro' && h('p.apoio', null, 'Fica separado: não entra no total de piso nem na conta de material.'),
-        g.membros.length > 0 && g.membros.every((m) => m.r.cortada) && h('p.apoio', null, 'A foto corta esta área. Só entra a parte que aparece.'),
-        g.tipo === 'piso' && contas.completado(g) && h('p.apoio', null, 'Um pedaço estava escondido na foto e foi completado em linha reta. Confira esse canto.'),
-        h('div.fichas', null, sugestoes.map((s) => h('button', { onclick: () => { nome.entrada.value = s; } }, s))),
+        [amostra, h('h2', null, g.nome), a && h('span.vl', null, m2(a.valor))],
+        medidos.length > 0 && h('p.lados-da-area', null, h('b', null, 'Lados: '), medidos.join(', ')),
+        g.tipo === 'canteiro' && nota('aten', 'Fica separado: não entra no total de piso nem na conta de material.'),
+        g.membros.length > 0 && g.membros.every((m) => m.r.cortada) && nota('aten', 'A foto corta esta área. Só entra a parte que aparece.'),
+        g.tipo === 'piso' && contas.completado(g) && nota('aten', 'Um pedaço estava escondido na foto e foi completado em linha reta. Confira esse canto.'),
         h('form.pilha', { onsubmit: ok, novalidate: true }, nome,
-          h('label.marca', null, conta, h('span', null, 'Contar e salvar esta área')),
+          h('div.fichas', null, sugestoes.map((s) => h('button', { onclick: () => { nome.entrada.value = s; } }, s))),
+          h('label.marca', null, h('span', null, 'Contar e salvar esta área', h('small', null, 'Desligada, ela sai do total.')), conta),
           h('button.b', { type: 'submit' }, 'Pronto')),
         r && h('button.b.txt', { onclick: () => { fechar(); ajustar(r); } }, 'Acertar o contorno'),
-        botaoFechar(fechar),
-      ].filter(Boolean);
+      ];
     });
   }
 
@@ -391,10 +450,11 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     confirmar({ titulo: 'Trocar de foto?', texto: 'As medidas digitadas serão perdidas.', sim: 'Trocar de foto', fazer: fim });
   };
 
-  const el = h('section.tela.marcar-foto', null,
-    h('header.topo', null, botaoIcone('v', 'Voltar e trocar de foto', sair), h('h1', { tabindex: '-1' }, 'Medir por foto')),
-    abas, h('div.guia', { role: 'status' }, titulo, texto, barra), q.el,
-    h('div.pe.col', null, itens, leitura, botoes));
+  const el = h(`section.tela.marcar-foto.${em3d ? 'relevo-tela' : 'sobre-imagem'}`, null,
+    !em3d && h('div.cama', { 'aria-hidden': 'true' }, miniatura(f.foto)),
+    h('header.controles', null, botaoIcone('v', 'Voltar e trocar de foto', sair), abas, mais), h('h1.so-leitor', { tabindex: '-1' }, 'Medir por foto'),
+    guia, q.el, painel, fita, pe);
+  if (!em3d && f.foto.height > f.foto.width) el.classList.add('em-pe'); // a lista encolhe para a foto crescer
   el.aoMostrar = () => {
     t.avisar = mudou;
     t.refazer = redesenhar;
@@ -402,8 +462,17 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     mudou();
     q.iniciar();
   };
-  el.aoSair = () => { t.avisar = null; t.refazer = null; q.parar(); };
+  el.aoSair = () => { clearInterval(vaivem); t.avisar = null; t.refazer = null; q.parar(); };
   return el;
+}
+
+/** A foto pequena, para o fundo desfocado: o CSS amplia. */
+export function miniatura(img) {
+  const c = h('canvas');
+  c.width = 48;
+  c.height = Math.max(1, Math.round((48 * img.height) / img.width));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c;
 }
 
 /** O que já foi achado na primeira foto, no formato da tela de marcar à mão. */
@@ -412,7 +481,7 @@ export function paraMarcarAMao(t) {
   if (f.estado !== 'pronto') return {};
   return {
     orientacao: [f.t[0], f.t[1], f.t[3]],
-    medidas: sabidas(f).map((v) => ({ tipo: v.tipo, nome: TITULO[v.tipo], a: v.a, b: v.b, base: v.base, valor: v.valor })),
+    medidas: sabidas(f).map((v) => ({ tipo: v.tipo, nome: NOME[v.tipo], a: v.a, b: v.b, base: v.base, valor: v.valor })),
     areas: t.grupos.flatMap((g) => (g.tipo !== 'piso' ? [] : g.membros.filter((m) => m.foto === 0).map((m) => ({ nome: g.nome, pontos: m.r.pontos, conta: g.conta, reto: false, id: g.id })))),
   };
 }

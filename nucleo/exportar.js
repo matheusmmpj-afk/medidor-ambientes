@@ -229,19 +229,19 @@ export function paraSVG(ambiente, opcoes = {}) {
 // Atributos no próprio elemento, e não uma folha <style>: assim as cores do desenho não vazam
 // para a página quando o SVG é colocado direto no HTML.
 const ESTILO = {
-  parede: 'fill="#f5f7fa" stroke="#1f2937" stroke-width="6"',
-  'movel-forma': 'fill="#e5e7eb" stroke="#6b7280" stroke-width="1.5"',
-  'movel-nome': 'fill="#374151" text-anchor="middle" dominant-baseline="central"',
+  parede: 'fill="#f3f5f4" stroke="#15181a" stroke-width="6"',
+  'movel-forma': 'fill="#e3e7e5" stroke="#6b7478" stroke-width="1.5"',
+  'movel-nome': 'fill="#3c4246" text-anchor="middle" dominant-baseline="central"',
   vao: 'stroke="#ffffff" stroke-width="8"',
-  folha: 'stroke="#1f2937" stroke-width="2"',
-  arco: 'fill="none" stroke="#6b7280" stroke-width="1" stroke-dasharray="4 3"',
-  vidro: 'stroke="#2563eb" stroke-width="1.5"',
-  cota: 'stroke="#4b5563" stroke-width="1"',
-  valor: 'font-size="14" fill="#111827" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#ffffff" stroke-width="3"',
-  codigo: 'font-size="12" fill="#374151" text-anchor="middle" dominant-baseline="central"',
-  nome: 'font-weight="bold" fill="#111827" text-anchor="middle" dominant-baseline="central"',
-  area: 'font-size="16" fill="#111827" text-anchor="middle" dominant-baseline="central"',
-  legenda: 'font-size="13" fill="#111827"',
+  folha: 'stroke="#15181a" stroke-width="2"',
+  arco: 'fill="none" stroke="#6b7478" stroke-width="1" stroke-dasharray="4 3"',
+  vidro: 'stroke="#1746c7" stroke-width="1.5"',
+  cota: 'stroke="#50585c" stroke-width="1"',
+  valor: 'font-size="14" fill="#15181a" text-anchor="middle" dominant-baseline="central" paint-order="stroke" stroke="#ffffff" stroke-width="3"',
+  codigo: 'font-size="12" fill="#3c4246" text-anchor="middle" dominant-baseline="central"',
+  nome: 'font-weight="bold" fill="#15181a" text-anchor="middle" dominant-baseline="central"',
+  area: 'font-size="16" fill="#15181a" text-anchor="middle" dominant-baseline="central"',
+  legenda: 'font-size="13" fill="#15181a"',
 };
 
 // Só alcança as classes escritas aqui: aspas em texto do usuário já viraram &quot;.
