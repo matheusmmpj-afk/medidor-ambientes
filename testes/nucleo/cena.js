@@ -1,15 +1,17 @@
 // Garagem calculada, no formato que as redes devolvem: máscaras e profundidade de tamanho conhecido.
 // Portão no fundo, muro com janela à direita, calçada à esquerda e concreto no meio. Metros, z para cima.
 export const FOTO = { largura: 1500, altura: 2000, foco: 750 };
-const [INC, GIRO] = [0.75, 0.35];
-const DE = [2.2, -0.6, 2.3];
+/** Duas posições: da frente, e do fundo olhando de volta, mais baixa. */
+export const CAMERAS = [{ inc: 0.75, giro: 0.35, de: [2.2, -0.6, 2.3], rumo: 0 }, { inc: 0.8, giro: -0.12, de: [2.6, 4.9, 1.7], rumo: Math.PI }];
 const K = 256 / 2000;
 const [w, h] = [192, 256];
 
-export const naFoto = (x, y, z = 0) => {
-  const [dx, dy, dz] = [x - DE[0], y - DE[1], z - DE[2]];
-  const [b, f] = [-(dz * Math.cos(INC) + dy * Math.sin(INC)), dy * Math.cos(INC) - dz * Math.sin(INC)];
-  const [c, s] = [Math.cos(GIRO), Math.sin(GIRO)];
+export const naFoto = (x, y, z = 0, k = 0) => {
+  const { inc, giro, de, rumo } = CAMERAS[k];
+  const [ex, ey] = [x - de[0], y - de[1]];
+  const [dx, dy, dz] = [ex * Math.cos(rumo) + ey * Math.sin(rumo), ey * Math.cos(rumo) - ex * Math.sin(rumo), z - de[2]];
+  const [b, f] = [-(dz * Math.cos(inc) + dy * Math.sin(inc)), dy * Math.cos(inc) - dz * Math.sin(inc)];
+  const [c, s] = [Math.cos(giro), Math.sin(giro)];
   return { x: FOTO.largura / 2 + (FOTO.foco * (dx * c - b * s)) / f, y: FOTO.altura / 2 + (FOTO.foco * (dx * s + b * c)) / f };
 };
 const chao = (x0, y0, x1, y1) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => naFoto(x, y));
@@ -45,6 +47,7 @@ function mascara(poligono) {
 function profundidades() {
   const lado = 518;
   const dados = new Float32Array(lado * lado);
+  const { inc: INC, giro: GIRO, de: DE } = CAMERAS[0];
   const [c, s] = [Math.cos(GIRO), Math.sin(GIRO)];
   for (let j = 0; j < lado; j++) for (let i = 0; i < lado; i++) {
     const [u, v] = [(((i + 0.5) / lado - 0.5) * FOTO.largura) / FOTO.foco, (((j + 0.5) / lado - 0.5) * FOTO.altura) / FOTO.foco];
@@ -56,3 +59,26 @@ function profundidades() {
   return { lado, dados };
 }
 export const fabricar = () => ({ w, h, mascaras: Object.values(COISAS).map(mascara), prof: profundidades() });
+
+/** Cinza de 1024 px da foto `k`, com o piso manchado. `liso`: sem mancha nenhuma. */
+export function pintar(k, liso = false) {
+  const lado = 1024 / FOTO.altura;
+  const [largura, altura] = [768, 1024];
+  const luz = new Uint8Array(largura * altura).fill(200);
+  const { inc, giro, de, rumo } = CAMERAS[k];
+  const [c, s] = [Math.cos(giro), Math.sin(giro)];
+  // Manchas em posições fixas do piso, sem repetição.
+  const manchas = Array.from({ length: 90 }, (_, i) => ({ x: (i * 0.7548777) % 1 * 5, y: (i * 0.5698403) % 1 * 5.4, r: 0.05 + ((i * 7) % 11) * 0.02, t: i % 3 ? -50 : 45 }));
+  for (let j = 0; j < altura; j++) for (let i = 0; i < largura; i++) {
+    const [u, v] = [((i + 0.5) / lado - FOTO.largura / 2) / FOTO.foco, ((j + 0.5) / lado - FOTO.altura / 2) / FOTO.foco];
+    const [x, b] = [u * c + v * s, -u * s + v * c];
+    const [ry, rz] = [Math.cos(inc) - b * Math.sin(inc), -Math.sin(inc) - b * Math.cos(inc)];
+    if (rz > -0.02) continue;
+    const t = -de[2] / rz;
+    const [X, Y] = [de[0] + t * (x * Math.cos(rumo) - ry * Math.sin(rumo)), de[1] + t * (x * Math.sin(rumo) + ry * Math.cos(rumo))];
+    let tom = X > 1.5 ? 150 : 110;
+    if (!liso) for (const m of manchas) if ((X - m.x) ** 2 + (Y - m.y) ** 2 < m.r ** 2) tom += m.t;
+    luz[j * largura + i] = tom + (k ? 12 : 0); // cada foto com a sua exposição
+  }
+  return { luz, largura, altura };
+}

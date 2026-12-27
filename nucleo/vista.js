@@ -89,6 +89,7 @@ function residuos(x, dados) {
       r.push(q ? (Math.sign(L - valor) * Math.hypot(q.x - b.x, q.y - b.y)) / folga : RUIM);
     }
   }
+  for (const { altura, folga } of dados.escalas) r.push((x[2] - Math.log(altura)) / folga);
   for (const { a, b, c, folga } of dados.retos) {
     const [A, B, C] = [v.piso(a), v.piso(b), v.piso(c)];
     if (!A || !B || !C) { r.push(RUIM); continue; }
@@ -156,14 +157,15 @@ function ajustar(x0, dados, voltas) {
  * `imagem`: { largura, altura, focal35 }. `anterior`: régua de antes, para refazer rápido no arrasto.
  *
  * `orientacao`: [inclinação, giro, ln foco em lados da foto], quando a própria foto já disse (cenario.js).
+ * `escalas`: [{ altura, folga }], altura desta câmera (m) segundo outra foto do mesmo lugar; folga relativa.
  *
  * Devolve { ponto(p) -> { x, y } em metros ou null, distancia(a, b) -> { valor, erro } | null,
  * area(pontos) -> { valor, erro } | null, medidas: [{ valor, combina }] }.
  */
-export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anterior = null, orientacao = null } = {}) {
+export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anterior = null, orientacao = null, escalas = [] } = {}) {
   exigirPositivo(imagem?.largura, 'Largura da foto');
   exigirPositivo(imagem?.altura, 'Altura da foto');
-  if (!medidas.some((m) => m.valor != null)) throw new ErroDeMedida('Marque pelo menos uma medida que você sabe.');
+  if (!medidas.some((m) => m.valor != null) && !escalas.length) throw new ErroDeMedida('Marque pelo menos uma medida que você sabe.');
   const lado = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const lista = medidas.map((m) => {
     for (const p of [m.a, m.b]) { exigirNumero(p?.x, 'Ponto da foto'); exigirNumero(p?.y, 'Ponto da foto'); }
@@ -180,7 +182,7 @@ export function criarVista(medidas, imagem, { retos = [], imprecisao = 2, anteri
     medidas: lista,
     retos: retos.map((q) => ({ ...q, folga: Math.hypot(0.015, (2 * imprecisao) / Math.min(lado(q.a, q.b), lado(q.b, q.c))) })),
     lnFoco: foco(imagem.focal35 ?? 19), folgaFoco: sabe ? 0.03 : 0.35,
-    inclinacao: ANTES.inclinacao, giro: ANTES.giro,
+    inclinacao: ANTES.inclinacao, giro: ANTES.giro, escalas,
   };
   if (orientacao) {
     const [inc, giro, ln] = orientacao;

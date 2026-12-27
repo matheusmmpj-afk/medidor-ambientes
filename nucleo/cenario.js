@@ -204,7 +204,7 @@ function patamar(lista, minimo) {
 
 /**
  * O que dá para medir na foto. Pontos voltam em pixels da grade (w x h).
- * { orientacao: [inc, giro, ln foco em lados da foto], regioes: [{ tipo, pontos, comprimentos }],
+ * { orientacao: [inc, giro, ln foco em lados da foto], rumo, linhas, regioes: [{ tipo, pontos, comprimentos }],
  *   vaos: [{ tipo: 'altura' | 'piso' | 'parede', a, b, valor, regiao, base? }] }; valor em alturas da
  * câmera. `base` são dois pontos da parede rentes ao piso (regiões de parede também têm).
  */
@@ -327,5 +327,5 @@ export function proporMedidas(r) {
   // As mais visíveis primeiro; curtas demais na foto não servem de régua.
   const bons = vaos.filter((v) => Math.hypot(v.a.x - v.b.x, v.a.y - v.b.y) > 14).sort((a, b) => b.peso - a.peso)
     .map(({ tipo, regiao, a, b, valor, base }) => ({ tipo, regiao, a, b, valor, ...(base && { base }) }));
-  return { orientacao: [t[0], t[1], t[3]], regioes, vaos: bons };
+  return { orientacao: [t[0], t[1], t[3]], rumo: t[2], linhas: r.linhas, regioes, vaos: bons };
 }

@@ -1,6 +1,7 @@
 // Trabalhador que lê a foto: baixa as redes na primeira vez, guarda no aparelho e roda tudo aqui.
 // Recebe os pixels e devolve o que dá para medir. A foto não sai do celular.
 import { classificar, lerFoto, proporMedidas } from '../../nucleo/cenario.js';
+import { juntar } from '../../nucleo/juntar.js';
 import { contornar, profundidade } from './redes.js';
 
 const CACHE = 'medidor-ia-1'; // trocar o número quando algum arquivo de ia/ mudar
@@ -43,7 +44,12 @@ async function buscarTudo() {
   return saida;
 }
 
-onmessage = async ({ data: { grande, largura, altura, quadrada, focal35 } }) => {
+onmessage = async ({ data }) => {
+  if (data.juntar) {
+    try { postMessage({ junta: juntar(...data.juntar) }); } catch (erro) { postMessage({ erro: 'leitura', detalhe: String(erro) }); }
+    return;
+  }
+  const { grande, largura, altura, quadrada, focal35 } = data;
   let redes;
   try { redes = await buscarTudo(); } catch { postMessage({ erro: 'rede' }); return; }
   try {

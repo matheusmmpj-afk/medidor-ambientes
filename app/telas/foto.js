@@ -27,8 +27,8 @@ export function foto() {
   const pronto = () => { ultimo = trabalho; trabalho = null; };
   if (trabalho?.tipo === 'auto') {
     return medirSozinho(trabalho, {
-      largar, pronto,
-      aMao: (t) => { trabalho = trabalhoDePiso({ foto: t.foto, focal35: t.focal35 }, paraMarcarAMao(t)); redesenhar(); },
+      largar, pronto, redesenhar, abrir: pedirFoto,
+      aMao: (t) => { trabalho = trabalhoDePiso({ foto: t.fotos[0].foto, focal35: t.fotos[0].focal35 }, paraMarcarAMao(t)); redesenhar(); },
     });
   }
   if (trabalho?.tipo === 'area') return marcarPiso(trabalho, { largar, pronto });
@@ -84,22 +84,17 @@ export function foto() {
     if (l > 20 || a > 20) { erro.dizer('Confira a vírgula: a medida está grande demais.', l > 20 ? largura.entrada : altura.entrada); return null; }
     return { l: l || null, a: a || null };
   };
-  const pegar = (camera) => () => {
+  const pegar = (camera) => async () => {
     erro.textContent = '';
     erroGeral.textContent = '';
     const m = tipo === 'parede' ? lerRef() : {};
     if (!m) return;
-    const entrada = h('input', { type: 'file', accept: 'image/*', capture: camera && 'environment' });
-    entrada.onchange = async () => {
-      if (!entrada.files[0]) return;
-      try {
-        const base = { foto: await abrirFoto(entrada.files[0]), focal35: lerFocal35(await entrada.files[0].slice(0, 262144).arrayBuffer()), tipo };
-        ultimo = null; // uma foto por vez na memória
-        trabalho = tipo === 'auto' ? trabalhoAutomatico(base) : tipo === 'area' ? trabalhoDePiso(base) : { ...base, ref, ...m, pontosRef: [], pontos: [], passo: 'ref' };
-        redesenhar();
-      } catch { (tipo === 'parede' ? erro : erroGeral).dizer('Não consegui abrir esta foto. Tente outra, em JPG ou PNG.'); }
-    };
-    entrada.click();
+    try {
+      const base = await pedirFoto(camera);
+      ultimo = null; // um trabalho por vez na memória
+      trabalho = tipo === 'auto' ? trabalhoAutomatico(base) : tipo === 'area' ? trabalhoDePiso(base) : { ...base, tipo, ref, ...m, pontosRef: [], pontos: [], passo: 'ref' };
+      redesenhar();
+    } catch { (tipo === 'parede' ? erro : erroGeral).dizer('Não consegui abrir esta foto. Tente outra, em JPG ou PNG.'); }
   };
   parede.append(grupo('ref', 'O que você já sabe o tamanho?', Object.entries(REFERENCIAS).map(([k, r]) => [k, r.nome]), ref, (v) => { ref = v; pintar(); }), medidas, dica, erro);
   pintar();
@@ -121,6 +116,17 @@ export function foto() {
 
 const largar = () => { trabalho = null; redesenhar(); };
 const redesenhar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+
+/** Abre a câmera ou a galeria. Quem desiste não recebe resposta. */
+const pedirFoto = (camera) => new Promise((ok, falha) => {
+  const entrada = h('input', { type: 'file', accept: 'image/*', capture: camera && 'environment' });
+  entrada.onchange = async () => {
+    const [arquivo] = entrada.files;
+    if (!arquivo) return;
+    try { ok({ foto: await abrirFoto(arquivo), focal35: lerFocal35(await arquivo.slice(0, 262144).arrayBuffer()) }); } catch (erro) { falha(erro); }
+  };
+  entrada.click();
+});
 
 async function abrirFoto(arquivo) {
   const url = URL.createObjectURL(arquivo);

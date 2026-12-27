@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { abaDe, abrir, banco, caso, chromium, espera, fim, servir } from './base.js';
+import { pintar } from '../nucleo/cena.js';
 
 const s = await servir();
 const b = await chromium.launch();
@@ -292,6 +293,95 @@ async function medida(p, nome, [a, c], valor) {
   if (valor == null) await p.getByRole('button', { name: /usar só como prumo/ }).click();
   else { await p.getByLabel('Medida real (m)').fill(valor); await p.getByRole('button', { name: 'Usar esta medida' }).click(); }
 }
+
+/** A mesma garagem com o piso manchado: tem o que encaixar. */
+async function gerarManchada(p) {
+  const { luz, largura, altura } = pintar(0);
+  const u = await p.evaluate(([b64, l, a, w, h]) => {
+    const dados = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const [m, c] = [0, 0].map(() => document.createElement('canvas'));
+    m.width = l; m.height = a; c.width = w; c.height = h;
+    const i = m.getContext('2d').createImageData(l, a);
+    dados.forEach((v, k) => i.data.set([v, v, v, 255], k * 4));
+    m.getContext('2d').putImageData(i, 0, 0);
+    c.getContext('2d').drawImage(m, 0, 0, w, h);
+    return c.toDataURL('image/jpeg', 0.9).split(',')[1];
+  }, [Buffer.from(luz).toString('base64'), largura, altura, W, H]);
+  return { name: 'm.jpg', mimeType: 'image/jpeg', buffer: comLente(u) };
+}
+async function primeira(p) {
+  await p.getByRole('button', { name: 'Medir por foto' }).click();
+  await enviar(p, 'Escolher da galeria', gerarManchada);
+  await pronto(p);
+}
+async function outra(p, desenho) {
+  await p.getByRole('button', { name: '2ª foto' }).click();
+  const arquivo = await desenho(p);
+  const [e] = await Promise.all([p.waitForEvent('filechooser'), p.locator('#folha').getByRole('button', { name: 'Escolher da galeria' }).click()]);
+  await e.setFiles(arquivo);
+}
+const juntas = (p) => p.waitForSelector('.guia b:has-text("As duas fotos juntas")', { timeout: 40000 });
+
+await caso('duas fotos: juntam sozinhas, um valor vale para as duas, 3D e salvar', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url);
+  await primeira(p);
+  await outra(p, gerarManchada);
+  await juntas(p);
+  assert.match(await guia(p), /Vale para as duas/);
+  await p.getByRole('button', { name: 'Foto 2' }).click();
+  await tocar(p, [(PORTAO[0][0] + PORTAO[1][0]) / 2, (PORTAO[0][1] + PORTAO[1][1]) / 2]);
+  await p.getByLabel('Valor real (m)').fill('2,5');
+  await p.getByRole('button', { name: 'Usar esta medida' }).click();
+  const total = await leitura(p);
+  assert.match(total, /^Total: 16,[2-7]\sm²/); // o mesmo piso não conta duas vezes
+  await p.getByRole('button', { name: 'Foto 1' }).click();
+  assert.equal(await leitura(p), total);
+  await tocar(p, centroDe(CALCADA));
+  await p.getByLabel('Contar e salvar esta área').uncheck();
+  await p.getByRole('button', { name: 'Pronto' }).click();
+  await p.getByRole('button', { name: '3D', exact: true }).click();
+  const antes = await p.locator('#tela-3d').screenshot();
+  const c = await p.locator('#tela-3d').boundingBox();
+  await p.mouse.move(c.x + 60, c.y + 60); await p.mouse.down(); await p.mouse.move(c.x + 200, c.y + 40, { steps: 4 }); await p.mouse.up();
+  assert.ok(!antes.equals(await p.locator('#tela-3d').screenshot()), 'arrastar gira');
+  assert.equal(await p.locator('#folha[open]').count(), 0, 'girar não abre nada');
+  await foto(p, 'duas-3d');
+  await p.locator('#tela-3d').focus();
+  await p.keyboard.press('ArrowLeft');
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  await p.waitForSelector('#desenho svg');
+  const r = (await banco(p)).ambientes;
+  assert.equal(r.length, 1);
+  const xs = r[0].cantos.map((q) => q.x); const ys = r[0].cantos.map((q) => q.y);
+  assert.ok(r[0].cantos.length >= 4 && Math.max(...xs) > 2.5 && Math.max(...ys) > 2.5);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+await caso('duas fotos: sem marcas para encaixar, a pessoa mostra dois pontos; dá para desistir', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
+  await primeira(p);
+  await outra(p, gerarGaragem);
+  await p.waitForSelector('.guia b:has-text("Ponto 1 de 2")', { timeout: 40000 });
+  await foto(p, 'duas-ponto-360');
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360);
+  const seguir = p.getByRole('button', { name: 'Próximo' });
+  assert.equal(await seguir.getAttribute('aria-disabled'), 'true');
+  for (const ponto of [chao(1.5, 1.5), chao(4.2, 4)]) for (const qual of [1, 2]) {
+    await p.waitForSelector(`.fotos button[aria-pressed="true"]:has-text("Foto ${qual}")`);
+    await tocar(p, ponto);
+    await seguir.click();
+  }
+  await juntas(p);
+  await p.getByRole('button', { name: 'Remover 2ª foto' }).click();
+  await p.locator('#folha').getByRole('button', { name: 'Remover foto' }).click();
+  await pronto(p);
+  assert.equal(await p.getByRole('button', { name: '2ª foto' }).count(), 1);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
 
 await caso('piso: altura do muro e largura do portão medem só o concreto; depois tudo', async () => {
   const p = await abrir(b, s.url);

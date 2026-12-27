@@ -73,6 +73,13 @@ proporMedidas(classificar(lerFoto({ w, h, mascaras, prof, focal35 })))
 //        vaos: [{ tipo: 'altura' | 'piso' | 'parede', a, b, regiao, base? }] }, em pixels da malha w x h
 // app/ia/leitor.js roda num trabalhador. Mudou um arquivo de ia/? Troque o número de CACHE nele.
 
+// nucleo/juntar.js — duas fotos do mesmo lugar
+juntar(a, b, pontos?) // -> { a, b, T, pares, erro, nota } ou null; T leva o piso da foto b para o da foto a
+camera(t, { largura, altura }) // -> { foto, piso, parede, projetar }, em alturas de câmera
+agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno só
+
+// app/leitura.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
+
 // nucleo/vista.js — piso a partir de medidas soltas na foto
 criarVista(medidas, imagem, { retos, imprecisao, anterior, orientacao })
 //   medidas: [{ tipo: 'altura' | 'piso' | 'parede', a, b, valor, base? }]; na altura a é o pé e valor pode ser null (prumo)
