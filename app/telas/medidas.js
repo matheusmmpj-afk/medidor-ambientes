@@ -1,4 +1,4 @@
-import { resumo } from '../../nucleo/geometria.js';
+import { extensao, resumo } from '../../nucleo/geometria.js';
 import { cm, digitado, h, m2, metros, n, num, recado } from '../base.js';
 import { faixaDaArea } from '../faixa.js';
 import { abrirFolha, botaoFechar, campo, linhaDeErro } from '../folha.js';
@@ -40,14 +40,19 @@ export function medidas(acoes) {
     topo(amb.nome, '#/', acoes.exportar(), acoes.menu()),
     h('div.rola.pilha', null,
       h('div', null,
-        h('p', null, 'Área do piso'),
-        h('p.grande', { id: 'area' }, n(r.areaPiso, 1), ' ', h('small', null, 'm²')),
+        h('p', null, amb.tipo === 'parede' ? 'Área da parede' : 'Área do piso'),
+        h('p.grande', { id: 'area' }, n(r.area, 1), ' ', h('small', null, 'm²')),
         faixa
           ? h('p', { id: 'faixa' }, `Faixa provável: de ${m2(faixa.menor)} a ${m2(faixa.maior)}. É uma referência, não uma garantia.`)
           : h('p.apoio', null, cal ? 'Calculada com as medidas que você digitou.' : 'Você ajustou cantos à mão: confira com a trena.'),
         amb.fecho != null && h('p.apoio', null, `Ao fechar o cômodo, sobrou uma diferença de ${cm(amb.fecho)}.`)),
       convite(amb, acoes.mudar),
-      h('dl.linhas', null,
+      amb.tipo === 'parede' ? h('dl.linhas', null,
+        linha('Largura', metros(extensao(amb.cantos).largura, cal)),
+        linha('Altura', metros(extensao(amb.cantos).altura, cal)),
+        linha('Contorno', metros(r.perimetro, cal)))
+      : amb.tipo === 'area' ? h('dl.linhas', null, linha('Contorno', metros(r.perimetro, cal)))
+      : h('dl.linhas', null,
         linha('Perímetro', metros(r.perimetro, cal)),
         amb.peDireito == null
           ? h('div', null, h('dt', null, 'Pé-direito', h('small', null, 'Sem ele não dá para calcular parede e tinta')), h('dd', null, informar('Informar')))
@@ -56,5 +61,5 @@ export function medidas(acoes) {
         linha('Rodapé', metros(r.rodape, cal), 'perímetro menos as portas'),
         r.volume != null && linha('Volume de ar', `${n(r.volume, 0)}\u00a0m³`)),
       h('label.campo', null, h('span', null, 'Observação'), obs)),
-    abas(amb.id, 'medidas'));
+    abas(amb.id, 'medidas', amb.tipo));
 }

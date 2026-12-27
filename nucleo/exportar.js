@@ -1,8 +1,9 @@
 // Exportação em texto: planilha (CSV) e planta (SVG).
 import { ErroDeMedida, exigirPositivo } from './erros.js';
-import { areaComSinal, distanciaAoSegmento, paredes, resumo, validarAberturas } from './geometria.js';
+import { areaComSinal, distanciaAoSegmento, extensao, paredes, resumo, validarAberturas } from './geometria.js';
 import { cantosDoMovel, validarMoveis } from './moveis.js';
 
+const TIPOS = { comodo: 'Cômodo', area: 'Área de piso', parede: 'Parede' };
 const METODOS = { mira: 'Mira', ar: 'Realidade aumentada', manual: 'Manual' };
 
 /** 2 casas e vírgula decimal. Desconhecido (null) vira vazio, nunca zero. */
@@ -24,16 +25,17 @@ export function paraCSV(ambientes) {
   const linhas = [[
     'Ambiente', 'Método', 'Calibrado', 'Área do piso (m²)', 'Perímetro (m)', 'Pé-direito (m)',
     'Parede bruta (m²)', 'Aberturas (m²)', 'Parede líquida (m²)', 'Volume (m³)', 'Rodapé (m)',
-    'Portas', 'Janelas', 'Observação',
+    'Portas', 'Janelas', 'Observação', 'Tipo', 'Largura da parede (m)', 'Altura da parede (m)',
   ].map(celula)];
   for (const a of ambientes) {
     const r = resumo(a);
     const contar = (tipo) => String((a.aberturas ?? []).filter((x) => x.tipo === tipo).length);
     linhas.push([
       celula(a.nome), celula(METODOS[a.metodo] ?? a.metodo), celula(a.calibrado ? 'Sim' : 'Não'),
-      decimal(r.areaPiso), decimal(r.perimetro), decimal(a.peDireito), decimal(r.areaParedeBruta),
+      decimal(r.areaPiso), decimal(r.perimetro), decimal(a.tipo === 'parede' ? null : a.peDireito), decimal(r.areaParedeBruta),
       decimal(r.areaAberturas), decimal(r.areaParedeLiquida), decimal(r.volume), decimal(r.rodape),
-      contar('porta'), contar('janela'), celula(a.observacao),
+      contar('porta'), contar('janela'), celula(a.observacao), celula(TIPOS[a.tipo ?? 'comodo']),
+      ...(a.tipo === 'parede' ? [decimal(extensao(a.cantos).largura), decimal(extensao(a.cantos).altura)] : ['', '']),
     ]);
   }
   return `\uFEFF${linhas.map((l) => l.join(';')).join('\r\n')}\r\n`;
@@ -75,7 +77,7 @@ export function paraSVG(ambiente, opcoes = {}) {
   const { largura = 800, cotas = true, fundo = '#ffffff' } = opcoes;
   exigirPositivo(largura, 'Largura do desenho');
   if (largura < 200) throw new ErroDeMedida('Largura do desenho: use pelo menos 200.');
-  const { areaPiso } = resumo(ambiente); // também confere o ambiente inteiro
+  const { area: areaPiso } = resumo(ambiente); // também confere o ambiente inteiro
   const metros = paredes(ambiente.cantos);
   const aberturas = validarAberturas(ambiente.aberturas, ambiente.cantos, ambiente.peDireito);
   const moveis = validarMoveis(ambiente.moveis);

@@ -72,7 +72,9 @@ export function telaAmbiente(id, aba) {
   const renomear = () => folhaNome({
     titulo: 'Que ambiente é este?',
     valor: amb.nome,
-    sugestoes: ['Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Corredor', 'Varanda'],
+    sugestoes: {
+      parede: ['Parede do quarto', 'Parede da cozinha', 'Parede da sala', 'Vão do armário'], area: ['Garagem', 'Varanda', 'Quintal', 'Calçada'],
+    }[amb.tipo] ?? ['Sala', 'Quarto', 'Cozinha', 'Banheiro', 'Corredor', 'Varanda'],
     salvar: (nome) => { amb.nome = nome; salvar(amb); refazer(); },
   });
   const excluir = () => confirmar({

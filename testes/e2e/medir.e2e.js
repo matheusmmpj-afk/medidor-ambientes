@@ -183,7 +183,7 @@ await caso('câmera negada explica como liberar', async () => {
   await p.waitForSelector('[data-estado="negada"]');
   await foto(p, 'negada');
   await p.getByRole('button', { name: 'Digitar as medidas' }).click();
-  await p.waitForSelector('text=Formato do cômodo');
+  await p.waitForSelector('text=O que você vai medir?');
   await c.close();
 });
 
@@ -380,6 +380,105 @@ await caso('AR: segurar põe o alvo acima do dedo; canto marcado pode ser arrast
   await titulo(p, 'Perdi a posição');
   await p.mouse.up();
   assert.equal((await visto(p)).length, 1);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+/** Abre a AR medindo outra coisa que não um cômodo. */
+async function abrirTipo(nome) {
+  const p = await abrir(b, s.url, {}, comXR({}));
+  await p.getByRole('button', { name: 'Medir com a câmera' }).click();
+  await p.locator('.tres label', { hasText: nome }).click();
+  await foto(p, `tipo-${nome.slice(0, 4)}`);
+  await p.getByRole('button', { name: 'Abrir a câmera' }).click();
+  p.olhar = (x, y, z, de) => p.evaluate(([a, c]) => {
+    const X = window.__xr;
+    X.olhar({ x: c[0], y: X.piso + 1.45, z: -c[1] }, { x: a[0], y: X.piso + a[2], z: -a[1] });
+  }, [[x, y, z], de]);
+  p.tocar = async (x, y, z = 0) => p.mouse.click(...await naTela(p, x, y, z));
+  return p;
+}
+
+await caso('AR: parede em três toques, desfazer, e o armário que cabe ou não', async () => {
+  const p = await abrirTipo('Parede');
+  await titulo(p, 'Uma ponta da parede');
+  await p.olhar(0, 2.2, 0.3, [0, -0.5]);
+  await espera(80);
+  await p.tocar(-0.6, 2.2);
+  await titulo(p, 'Outra ponta da parede');
+  await p.tocar(0.7, 2.2);
+  await titulo(p, 'Agora a altura');
+  await p.locator('#des').click();
+  await titulo(p, 'Outra ponta da parede');
+  await p.tocar(0.6, 2.2);
+  await p.olhar(0, 2.2, 2.2, [0, -0.5]);
+  await espera(80);
+  await foto(p, 'parede-altura');
+  await p.tocar(0.2, 2.2, 2.5); // em qualquer lugar do alto
+  await p.waitForSelector('#desenho svg');
+  const [a] = (await banco(p)).ambientes;
+  assert.equal(a.tipo, 'parede');
+  perto(a.cantos[2].x, 1.2, 0.02, 'largura'); perto(a.cantos[2].y, 2.5, 0.02, 'altura');
+  await p.getByLabel('Nome').fill('Parede do quarto');
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  await p.getByRole('button', { name: 'Armário' }).click();
+  await p.getByLabel('Largura (m)').fill('0,8');
+  await p.getByLabel('Altura (m)').fill('2,2');
+  await p.getByRole('button', { name: 'Colocar na parede' }).click();
+  assert.match(await p.locator('#faixa').innerText(), /esquerda 20\s?cm, direita 20\s?cm, em cima 30\s?cm, embaixo 0\s?cm/);
+  assert.equal(await p.locator('.movel.ruim').count(), 0);
+  assert.doesNotMatch(await p.locator('body').innerText(), /false|undefined|NaN/);
+  await foto(p, 'parede-armario');
+  await p.locator('#faixa').getByRole('button', { name: 'Editar' }).click();
+  await p.getByLabel('Largura (m)').fill('1,4');
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  assert.equal(await p.locator('.movel.ruim').count(), 1);
+  assert.match(await p.locator('#faixa').innerText(), /-10\s?cm/);
+  await abaDe(p, 'Medidas');
+  await foto(p, 'parede-medidas');
+  const t = await p.locator('.rola').innerText();
+  assert.match(t, /Área da parede/); assert.match(t, /Altura/); assert.doesNotMatch(t, /Pé-direito|Rodapé|Área do piso/);
+  await abaDe(p, 'Materiais');
+  const m = await p.locator('.rola').innerText();
+  assert.match(m, /Revestimento/); assert.match(m, /Tinta/); assert.doesNotMatch(m, /Rodapé/);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+await caso('AR: garagem fecha sem pedir teto e só calcula piso', async () => {
+  const p = await abrirTipo('Área de piso');
+  await titulo(p, 'Piso encontrado');
+  const G = [[-1.2, 1], [1.2, 1], [1.2, 3], [-1.2, 3]];
+  for (const c of G) { await p.olhar(c[0] * 0.8, c[1], 0, [0, -0.5]); await espera(80); await p.tocar(...c); }
+  await p.getByRole('button', { name: 'Fechar' }).click();
+  await p.olhar(-1, 1, 0, [0, -0.5]);
+  await espera(80);
+  await p.tocar(...G[0]);
+  await p.waitForSelector('#desenho svg');
+  const [a] = (await banco(p)).ambientes;
+  assert.equal(a.tipo, 'area'); assert.equal(a.peDireito, null);
+  perto(areaDe(a.cantos), 4.8, 0.05, 'área');
+  await p.getByLabel('Nome').fill('Garagem');
+  await p.getByRole('button', { name: 'Salvar' }).click();
+  assert.equal(await p.getByRole('button', { name: 'Porta', exact: true }).count(), 0);
+  await abaDe(p, 'Materiais');
+  const m = await p.locator('.rola').innerText();
+  assert.match(m, /Piso/); assert.doesNotMatch(m, /Tinta|Rodapé/);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
+await caso('digitar: parede pede largura e altura', async () => {
+  const p = await abrir(b, s.url);
+  await p.evaluate(() => { location.hash = '#/manual'; });
+  await p.locator('.tres label', { hasText: 'Parede' }).click();
+  await foto(p, 'manual-parede');
+  assert.equal(await p.getByLabel('Pé-direito (m), opcional').isVisible(), false);
+  await p.getByLabel('Largura (m)', { exact: true }).fill('3');
+  await p.getByLabel('Altura (m)', { exact: true }).fill('2,6');
+  await p.getByRole('button', { name: 'Criar planta' }).click();
+  await p.waitForSelector('#desenho svg');
+  assert.equal((await banco(p)).ambientes[0].tipo, 'parede');
   assert.deepEqual(p.erros, []);
   await p.context().close();
 });

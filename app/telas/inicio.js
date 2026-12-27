@@ -18,8 +18,8 @@ export function inicio() {
       h('div.estado', null,
         s('svg.g', { viewBox: '0 0 200 150', 'aria-hidden': 'true' },
           s('path.traco', { d: 'M20 20h160v70h-70v45H20z' }), s('circle.ponto', { cx: 20, cy: 20, r: 8 })),
-        h('h2.titulo', null, 'Meça o primeiro cômodo'),
-        h('p', null, 'Aponte a câmera para cada canto do piso. O app desenha a planta e calcula área, parede e material.')),
+        h('h2.titulo', null, 'Meça o primeiro ambiente'),
+        h('p', null, 'Um cômodo, uma garagem ou só uma parede para o armário. Toque nos cantos pela câmera e o app calcula medidas e material.')),
       h('div.pe.col', null, h('button.b', { onclick: () => medirEm(null) }, 'Medir com a câmera'),
         h('a.b.txt', { href: '#/manual' }, 'Digitar as medidas')));
   }
@@ -52,13 +52,14 @@ function retomar() {
 
 function bloco(item) {
   const { projeto, ambientes } = item;
-  const total = ambientes.reduce((t, a) => t + area(a.cantos), 0);
+  const total = ambientes.reduce((t, a) => t + (a.tipo === 'parede' ? 0 : area(a.cantos)), 0);
+  const soParede = ambientes.every((a) => a.tipo === 'parede');
   const cerca = ambientes.some((a) => !a.calibrado) ? 'cerca de ' : '';
   return h('section.bloco', { 'data-projeto': projeto.id },
     h('div.projeto', null,
       h('button.nome', { onclick: () => folhaProjeto(item), 'aria-label': `${projeto.nome}. Renomear ou excluir` },
         h('h2', null, projeto.nome),
-        h('span.apoio', null, ambientes.length ? `${plural(ambientes.length, 'ambiente', 'ambientes')}, ${cerca}${n(total, 0)} m² de piso` : 'Nenhum ambiente ainda')),
+        h('span.apoio', null, ambientes.length ? `${plural(ambientes.length, 'ambiente', 'ambientes')}, ${soParede ? 'só paredes' : `${cerca}${n(total, 0)} m² de piso`}` : 'Nenhum ambiente ainda')),
       ambientes.length > 0 && botaoIcone('exp', `Exportar ${projeto.nome}`, () => folhaExportarProjeto(item))),
     ambientes.length > 0 && h('div.prancha', { 'data-id': projeto.id }));
 }

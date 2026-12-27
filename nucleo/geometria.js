@@ -345,20 +345,44 @@ export function validarAberturas(aberturas, cantos, peDireito = null) {
   return limpas;
 }
 
-/** Sem pé-direito, áreas de parede e volume são null (desconhecidos), nunca zero. */
+/** Cantos de uma parede vista de frente: x ao longo dela, y para cima, com o piso em y = 0. */
+export const paredeDeFrente = (largura, altura) => retangulo(largura, altura);
+
+/** Tamanho do retângulo em volta dos cantos. Na parede: largura e altura. */
+export function extensao(cantos) {
+  const xs = validarCantos(cantos).map((c) => c.x);
+  const ys = cantos.map((c) => c.y);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return { x0, x1, y0, y1, largura: x1 - x0, altura: y1 - y0 };
+}
+
+/**
+ * Sem pé-direito, áreas de parede e volume são null (desconhecidos), nunca zero.
+ * `area` é sempre a área do desenho. Tipo 'area' (garagem, quintal) não tem parede, volume nem rodapé;
+ * tipo 'parede' não tem piso, e a área do desenho é a da própria parede.
+ */
 export function resumo(ambiente) {
   const cantos = validarCantos(ambiente?.cantos);
   const peDireito = ambiente.peDireito ?? null;
   if (peDireito !== null) exigirPositivo(peDireito, 'Pé-direito');
   const aberturas = validarAberturas(ambiente.aberturas, cantos, peDireito);
 
-  const areaPiso = area(cantos);
+  const total = area(cantos);
   const contorno = perimetro(cantos);
+  if (ambiente.tipo === 'area' || ambiente.tipo === 'parede') {
+    const parede = ambiente.tipo === 'parede' ? total : null;
+    return {
+      area: total, areaPiso: parede === null ? total : null, perimetro: contorno,
+      areaParedeBruta: parede, areaAberturas: 0, areaParedeLiquida: parede, volume: null, rodape: null,
+    };
+  }
+  const areaPiso = total;
   const areaAberturas = aberturas.reduce((s, a) => s + a.largura * a.altura, 0);
   const bruta = peDireito === null ? null : contorno * peDireito;
   // Não vai rodapé onde a abertura chega ao piso.
   const vaos = aberturas.filter((a) => a.peitoril === 0).reduce((s, a) => s + a.largura, 0);
   return {
+    area: total,
     areaPiso,
     perimetro: contorno,
     areaParedeBruta: bruta,

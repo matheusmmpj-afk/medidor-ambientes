@@ -7,6 +7,7 @@ import { validarMoveis } from './moveis.js';
 export const FORMATO_COPIA = 'medidor-ambientes';
 export const VERSAO_COPIA = 1;
 const METODOS = ['mira', 'ar', 'manual'];
+const TIPOS = ['comodo', 'area', 'parede'];
 const OBSERVACAO_MAXIMA = 5000;
 
 export function novoId() {
@@ -82,6 +83,8 @@ export function limparAmbiente(a, agora) {
   const projetoId = validarId(a?.projetoId, 'Projeto do ambiente');
   const nome = validarNome(a.nome, 'ambiente');
   if (!METODOS.includes(a.metodo)) throw new ErroDeMedida('Método de medição desconhecido.');
+  const tipo = a.tipo ?? 'comodo'; // ambiente gravado antes de existirem os tipos
+  if (!TIPOS.includes(tipo)) throw new ErroDeMedida('Tipo de ambiente desconhecido.');
   const cantos = validarCantos(a.cantos);
   area(cantos); // recusa paredes cruzadas
   const peDireito = a.peDireito == null ? null : exigirPositivo(a.peDireito, 'Pé-direito');
@@ -95,6 +98,7 @@ export function limparAmbiente(a, agora) {
     criadoEm: validarData(a.criadoEm, agora),
     alteradoEm: validarData(a.alteradoEm, agora),
     metodo: a.metodo,
+    tipo,
     cantos,
     peDireito,
     aberturas: comIds(validarAberturas(a.aberturas, cantos, peDireito), agora, 'abertura'),

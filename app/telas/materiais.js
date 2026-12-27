@@ -49,9 +49,9 @@ export function materiais(acoes) {
   return h('section.tela', null,
     topo(amb.nome, '#/', acoes.exportar(), acoes.menu()),
     h('div.rola.pilha', null, !amb.calibrado && convite(amb, acoes.mudar),
-      bloco('piso', 'Piso', [['perda', 'Perda (%)'], ['caixa', 'm² por caixa']], () => {
+      bloco('piso', amb.tipo === 'parede' ? 'Revestimento' : 'Piso', [['perda', 'Perda (%)'], ['caixa', 'm² por caixa']], () => {
         const conta = (a) => piso({ area: a, perdaPct: p.perda, m2PorCaixa: p.caixa });
-        const x = conta(r.areaPiso);
+        const x = conta(r.area);
         let detalhe = `${m2(x.areaComPerda)} com a perda incluída`;
         if (faixa) {
           const [menos, mais] = [conta(faixa.menor).caixas, conta(faixa.maior).caixas];
@@ -59,16 +59,16 @@ export function materiais(acoes) {
         }
         return { comprar: plural(x.caixas, 'caixa', 'caixas'), detalhe };
       }),
-      r.areaParedeLiquida == null
+      amb.tipo === 'area' ? null : r.areaParedeLiquida == null
         ? h('section.mat', null, h('h2', null, 'Tinta'), h('p.apoio', null, 'Informe o pé-direito para calcular a área das paredes.'),
           h('button.b.dois.menor', { onclick: () => folhaPeDireito(acoes) }, 'Informar o pé-direito'))
         : bloco('tinta', 'Tinta', [['demaos', 'Demãos'], ['rendimento', 'm² por litro'], ['lata', 'Litros por lata']], () => {
           const x = tinta({ area: r.areaParedeLiquida, demaos: p.demaos, rendimento: p.rendimento, litrosPorLata: p.lata });
           return { comprar: plural(x.latas, 'lata', 'latas'), detalhe: `${n(x.litros, 1)} litros para ${m2(r.areaParedeLiquida)} de parede` };
         }),
-      bloco('rodape', 'Rodapé', [['perdaRodape', 'Perda (%)'], ['barra', 'Metros por barra']], () => {
+      r.rodape != null && bloco('rodape', 'Rodapé', [['perdaRodape', 'Perda (%)'], ['barra', 'Metros por barra']], () => {
         const x = rodape({ comprimento: r.rodape, perdaPct: p.perdaRodape, comprimentoBarra: p.barra });
         return { comprar: plural(x.barras, 'barra', 'barras'), detalhe: `${metros(x.comprimentoComPerda, false)} com a perda, já sem o vão da porta` };
       })),
-    abas(amb.id, 'materiais'));
+    abas(amb.id, 'materiais', amb.tipo));
 }

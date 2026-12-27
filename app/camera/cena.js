@@ -66,6 +66,10 @@ export function montarCena(m, { camera, tela, W, H, centro = null }) {
   if (m.fase === 'teto' && l.altura > 0 && !l.virado) {
     const p = cantos[0];
     linha({ ...p, z: 0 }, { ...p, z: l.altura }, BRANCO, 3);
+    if (m.parede) {
+      linha({ ...cantos[1], z: 0 }, { ...cantos[1], z: l.altura }, BRANCO, 3);
+      linha({ ...p, z: l.altura }, { ...cantos[1], z: l.altura }, BRANCO, 3, true);
+    }
     const c = visivel({ ...p, z: l.altura * 0.75 });
     if (c) placa = { texto: m.leu.firstChild.textContent, x: c[0] + 60, y: c[1] };
   }

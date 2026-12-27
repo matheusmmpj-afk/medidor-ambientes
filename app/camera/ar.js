@@ -1,6 +1,6 @@
 // Medição em realidade aumentada (WebXR). Só lê a posição do celular e o plano do piso; as contas
 // são do núcleo e o passo a passo é da Medicao.
-import { raioNoPlano } from '../../nucleo/ar.js';
+import { alturaNaParede, raioNoPlano } from '../../nucleo/ar.js';
 import { DESCIDA_MINIMA, alturaNaVertical } from '../../nucleo/mira.js';
 import { Medicao } from './medicao.js';
 import { montarCena, porPlaca } from './cena.js';
@@ -23,7 +23,7 @@ const naPlanta = (p) => ({ x: p.x, y: -p.z });
  * Chame direto no toque: requestSession exige o gesto da pessoa.
  * Devolve { fechar }. Rejeita com erro.tela = nome da tela que explica o que houve.
  */
-export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, aoInterromper }) {
+export async function abrirAR({ raiz, retomar, tipo, aoConcluir, aoSair, aoUsarMira, aoInterromper }) {
   let sessao;
   raiz.hidden = false;
   try {
@@ -100,7 +100,7 @@ export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, a
   const porAncorar = new Set();
 
   medicao = new Medicao({
-    modo: 'ar', raiz, retomar,
+    modo: 'ar', raiz, retomar, tipo,
     aoConcluir: async (r) => { await terminar(); aoConcluir(r); },
     aoSair: async (o) => { await terminar(); aoSair(o); },
     aoUsarMira: async () => { await terminar(); aoUsarMira(); },
@@ -158,6 +158,11 @@ export async function abrirAR({ raiz, retomar, aoConcluir, aoSair, aoUsarMira, a
   }
 
   function lerTeto(o, d) {
+    if (medicao.parede) {
+      const [a, b] = medicao.cantos.map((p) => ({ x: p.x, z: -p.y }));
+      const r = alturaNaParede(o, d, a, b, piso);
+      return { altura: r?.altura ?? null, virado: !r || r.fora > 0.5 };
+    }
     const c = medicao.cantos[0];
     const [dx, dy] = [c.x - o.x, c.y + o.z];
     const longe = Math.hypot(dx, dy);

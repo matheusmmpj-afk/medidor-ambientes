@@ -10,8 +10,8 @@ export const topo = (titulo, voltar, ...extras) => h('header.topo', null,
   voltar != null && h('a.ic', { href: voltar, 'aria-label': 'Voltar' }, ic('v')),
   h('h1', { tabindex: '-1' }, titulo), extras);
 
-export const abas = (id, atual) => h('nav.abas', { 'aria-label': 'Ambiente' },
-  [['planta', 'Planta'], ['medidas', 'Medidas'], ['materiais', 'Materiais']].map(([k, t]) => h('a', {
+export const abas = (id, atual, tipo) => h('nav.abas', { 'aria-label': 'Ambiente' },
+  [['planta', tipo === 'parede' ? 'Frente' : 'Planta'], ['medidas', 'Medidas'], ['materiais', 'Materiais']].map(([k, t]) => h('a', {
     href: `#/a/${id}/${k}`,
     'aria-current': k === atual && 'page',
     // Trocar de aba não empilha histórico: o botão voltar do aparelho leva ao início.
@@ -61,11 +61,11 @@ export function folhaCalibrar(amb, i, mudar, opcoes = {}) {
       return undefined;
     };
     return [
-      h('h2', null, `Parede ${i + 1}: quanto deu na trena?`),
-      h('p', null, `Meça de canto a canto, rente ao piso. Na planta ela tem ${metros(atual, amb.calibrado)}.`),
+      h('h2', null, `${amb.tipo === 'comodo' || !amb.tipo ? 'Parede' : 'Lado'} ${i + 1}: quanto deu na trena?`),
+      h('p', null, `${amb.tipo === 'parede' ? 'Meça de ponta a ponta. No desenho deu' : 'Meça de canto a canto, rente ao piso. Na planta deu'} ${metros(atual, amb.calibrado)}.`),
       h('form.pilha', { onsubmit: ok, novalidate: true }, valor, erro,
-        h('p.apoio', null, 'A planta toda é ampliada ou reduzida na mesma proporção. O formato não muda.'),
-        h('button.b', { type: 'submit' }, 'Calibrar planta')),
+        h('p.apoio', null, amb.tipo === 'parede' ? 'Largura e altura mudam na mesma proporção. Depois dá para corrigir um lado só.' : 'A planta toda é ampliada ou reduzida na mesma proporção. O formato não muda.'),
+        h('button.b', { type: 'submit' }, amb.tipo === 'parede' ? 'Calibrar' : 'Calibrar planta')),
       opcoes.extras?.(fechar, valor.entrada, erro),
       botaoFechar(fechar),
     ].flat().filter(Boolean);

@@ -23,7 +23,7 @@ async function ligarCamera() {
 }
 
 /** Chame no toque. Rejeita com erro.tela = nome da tela que explica o que houve. */
-export async function abrirMira({ raiz, altura, retomar, aoConcluir, aoSair, aoFalhar }) {
+export async function abrirMira({ raiz, altura, retomar, tipo, aoConcluir, aoSair, aoFalhar }) {
   if (typeof globalThis.DeviceOrientationEvent === 'undefined') throw semTela('semsensor');
   // Existe no iPhone e, desde 2026, também no Chrome. A resposta só escolhe a explicação: quem
   // decide se dá para medir é o sensor mandar leitura ou não.
@@ -115,7 +115,7 @@ export async function abrirMira({ raiz, altura, retomar, aoConcluir, aoSair, aoF
   raiz.replaceChildren(video, tela);
   raiz.hidden = false;
   medicao = new Medicao({
-    modo: 'mira', raiz, altura, retomar, extras: [luz],
+    modo: 'mira', raiz, altura, retomar, tipo, extras: [luz],
     aoConcluir: (r) => { terminar(); aoConcluir(r); },
     aoSair: (o) => { terminar(); aoSair(o); },
   });

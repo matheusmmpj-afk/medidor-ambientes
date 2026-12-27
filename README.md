@@ -10,6 +10,8 @@ As medidas ficam só no aparelho. Nenhuma imagem da câmera é gravada ou enviad
 - **Mira:** usa a inclinação do celular, quando não há realidade aumentada.
 - **Digitar:** para quem já tem as medidas da trena.
 
+Mede cômodo, área de piso (garagem, quintal) ou uma parede só, para ver se o armário cabe.
+
 As medidas pela câmera são estimativas, ainda sem validação com trena. Para móvel planejado e esquadria, use trena.
 
 ## Código

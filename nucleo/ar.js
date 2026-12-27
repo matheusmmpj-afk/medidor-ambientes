@@ -7,6 +7,24 @@ import { DESCIDA_MINIMA, unitario } from './mira.js';
 export const DISTANCIA_MAXIMA = 10;
 
 /**
+ * Altura, a partir do piso, do ponto mirado numa parede em pé que passa pelos pontos a e b do piso
+ * ({ x, z }). Devolve { altura, fora }: `fora` é quanto, em metros, o ponto passa das pontas da
+ * parede. null quando o raio é paralelo à parede ou ela está atrás da câmera.
+ */
+export function alturaNaParede(origem, direcao, a, b, alturaDoPiso) {
+  const d = unitario(direcao);
+  const [ex, ez] = [exigirNumero(b?.x, 'Parede') - exigirNumero(a?.x, 'Parede'), exigirNumero(b?.z, 'Parede') - exigirNumero(a?.z, 'Parede')];
+  const comprimento = exigirPositivo(Math.hypot(ex, ez), 'Comprimento da parede');
+  const [nx, nz] = [-ez / comprimento, ex / comprimento];
+  const encontro = d.x * nx + d.z * nz;
+  if (Math.abs(encontro) < 0.05) return null; // quase de lado: qualquer tremor vira metros
+  const t = ((a.x - origem.x) * nx + (a.z - origem.z) * nz) / encontro;
+  if (t <= 0) return null;
+  const ao = ((origem.x + d.x * t - a.x) * ex + (origem.z + d.z * t - a.z) * ez) / comprimento;
+  return { altura: origem.y + d.y * t - exigirNumero(alturaDoPiso, 'Altura do piso'), fora: Math.max(0, -ao, ao - comprimento) };
+}
+
+/**
  * Onde o raio da câmera encontra o plano do piso, mesmo que haja um móvel na frente.
  * Devolve null quando o raio desce menos que `descidaMinima` (radianos), quando a câmera não está
  * acima do piso ou quando o ponto fica além de `distanciaMaxima`.

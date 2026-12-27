@@ -17,9 +17,9 @@ test('CSV: formato brasileiro com valores à mão', () => {
   const csv = paraCSV([sala]);
   assert.ok(csv.startsWith('\uFEFF"Ambiente";"Método"'));
   assert.ok(csv.endsWith('\r\n'));
-  assert.equal(csv.split('\r\n')[1], '"Sala";"Mira";"Sim";10,00;14,00;2,50;35,00;2,88;32,12;25,00;13,20;1;1;"ok"');
+  assert.equal(csv.split('\r\n')[1], '"Sala";"Mira";"Sim";10,00;14,00;2,50;35,00;2,88;32,12;25,00;13,20;1;1;"ok";"Cômodo";;');
   const sem = paraCSV([{ ...sala, peDireito: null, observacao: undefined, moveis: undefined }]).split('\r\n')[1];
-  assert.equal(sem, '"Sala";"Mira";"Sim";10,00;14,00;;;2,88;;;13,20;1;1;""');
+  assert.equal(sem, '"Sala";"Mira";"Sim";10,00;14,00;;;2,88;;;13,20;1;1;"";"Cômodo";;');
   assert.equal(paraCSV([]).split('\r\n').length, 2);
 });
 

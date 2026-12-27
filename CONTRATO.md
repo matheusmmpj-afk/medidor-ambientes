@@ -23,6 +23,7 @@ Os dados ficam só no aparelho (IndexedDB). As imagens da câmera nunca são gra
 Ambiente = {
   id, projetoId, nome, criadoEm, alteradoEm,        // datas ISO
   metodo: 'mira' | 'ar' | 'manual',
+  tipo: 'comodo' | 'area' | 'parede',                // 'comodo' se faltar; na parede os cantos são a vista de frente (y = altura)
   cantos: [{ x, y }],                                // na ordem, sem repetir o primeiro
   peDireito: number | null,
   aberturas: [{ id, tipo: 'porta' | 'janela', parede, posicao, largura, altura, peitoril }],
@@ -48,6 +49,7 @@ area(cantos); perimetro(cantos); paredes(cantos)      // paredes -> [{ i, a, b, 
 autoIntersecta(cantos); esquadrejar(cantos, tolerancia) // aproxima cantos de 90 graus
 escalar(cantos, fator); retangulo(largura, comprimento)
 calibrarParede(cantos, i, medidaReal)                 // escala uniforme, a forma não muda
+paredeDeFrente(largura, altura); extensao(cantos)      // cantos da vista de frente; { x0, x1, y0, y1, largura, altura }
 deAR(pontos)                                          // [{x,y,z}] do WebXR -> cantos {x, y: -z}, sem espelhar; mínimo 3
 cantoPorParedes(a1, a2, b1, b2)                       // {x,y}: canto escondido, 2 pontos por parede (20 cm ou mais entre eles, paredes a 10° ou mais)
 erroDeFechamento(cantos, primeiroRemarcado)           // { distancia, percentual } (1 = 1% do perímetro); só informa
@@ -59,6 +61,8 @@ verificarMoveis(ambiente)                             // [{ id, dentro, colideCo
 
 // nucleo/ar.js — coordenadas do WebXR, y para cima
 raioNoPlano(origem, direcao, alturaDoPiso, opcoes)    // {x,y,z} ou null; opcoes: { distanciaMaxima: 10 m, descidaMinima: 8° em rad }
+
+alturaNaParede(origem, direcao, a, b, alturaDoPiso)   // { altura, fora } ou null; a e b são { x, z } no piso
 
 // nucleo/mira.js
 direcaoDaCamera(alpha, beta, gamma)                   // graus do DeviceOrientation -> vetor unitário no mundo

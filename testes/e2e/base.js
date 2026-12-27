@@ -76,7 +76,7 @@ export function fim() {
 /** Cria um cômodo pela tela de digitação e fecha a folha do nome. */
 export async function criarManual(p, { largura, comprimento, alto, recorte, nome = 'Sala' }) {
   await p.evaluate(() => { location.hash = '#/manual'; });
-  await p.waitForSelector('text=Formato do cômodo');
+  await p.waitForSelector('text=O que você vai medir?');
   if (recorte) await p.locator('.formas label', { hasText: 'Em L' }).click();
   await p.getByLabel('Largura (m)', { exact: true }).fill(largura);
   await p.getByLabel('Comprimento (m)', { exact: true }).fill(comprimento);

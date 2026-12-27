@@ -1,6 +1,6 @@
 // O passo a passo de marcar cantos, igual para realidade aumentada e mira. Quem lê a câmera
 // chama `atualizar(leitura)` a cada quadro; aqui ficam as fases, o painel e os cantos marcados.
-import { area, cantoPorParedes, erroDeFechamento } from '../../nucleo/geometria.js';
+import { area, cantoPorParedes, erroDeFechamento, paredeDeFrente } from '../../nucleo/geometria.js';
 import { $, cm, h, ic, n, NBSP, plural, prefs, recado, s, vibrar } from '../base.js';
 import { deitar, reencaixar } from '../edicao.js';
 import { abrirFolha, botaoFechar, folhaAberta } from '../folha.js';
@@ -9,6 +9,7 @@ const LONGE = 8; // m: acima disso a mira não serve
 const IMPRECISO = 3;
 const FECHO_RUIM = 0.1; // m, limite inicial do projeto
 const TETO = [1.8, 6];
+const ALTO = [0.1, 8]; // parede ou vão: pode ser baixo
 const PERTO_DEMAIS = 0.1;
 // O dedo no botão balança o celular: vale a última leitura firme, se for recente e quase no mesmo lugar.
 const BALANCO_MS = 400;
@@ -29,8 +30,8 @@ const metro1 = (v) => `${n(v, 1)}${NBSP}m`;
  * `motivo` explica a falta de ponto; `altura` é a do ponto mirado na vertical do canto 1.
  */
 export class Medicao {
-  constructor({ modo, raiz, altura = null, retomar = null, extras = [], aoConcluir, aoSair, aoUsarMira, aoMarcar, aoTirar }) {
-    Object.assign(this, { modo, raiz, altura, aoConcluir, aoSair, aoUsarMira, aoMarcar, aoTirar });
+  constructor({ modo, raiz, altura = null, retomar = null, extras = [], tipo = 'comodo', aoConcluir, aoSair, aoUsarMira, aoMarcar, aoTirar }) {
+    Object.assign(this, { modo, raiz, altura, tipo, aoConcluir, aoSair, aoUsarMira, aoMarcar, aoTirar });
     this.cantos = [];
     this.aux = [];
     this.fase = modo === 'ar' ? 'procura' : 'cantos';
@@ -48,6 +49,8 @@ export class Medicao {
 
   get k() { return this.cantos.length; }
   get ar() { return this.modo === 'ar'; }
+  get parede() { return this.tipo === 'parede'; }
+  get limites() { return this.parede ? ALTO : TETO; }
 
   montar(extras) {
     this.aviso = h('div.aviso', { role: 'status' }, h('b'), h('span'));
@@ -191,8 +194,9 @@ export class Medicao {
 
   tocar(l) {
     if (this.fase === 'teto') {
-      if (l.virado || l.altura == null) this.dica('Toque na linha do canto 1', 'A altura é medida onde a quina do canto 1 encontra o teto.');
-      else if (l.altura < TETO[0] || l.altura > TETO[1]) this.dica(`Deu ${metro1(Math.max(0, l.altura))} de altura`, 'Não parece um teto. Toque onde a quina do canto 1 encontra o teto.');
+      if (this.parede && (l.virado || l.altura == null)) this.dica('Toque na parede', 'Aponte para o trecho entre as duas pontas marcadas.');
+      else if (l.virado || l.altura == null) this.dica('Toque na linha do canto 1', 'A altura é medida onde a quina do canto 1 encontra o teto.');
+      else if (l.altura < this.limites[0] || l.altura > this.limites[1]) this.dica(`Deu ${metro1(Math.max(0, l.altura))} de altura`, this.parede ? 'Não parece certo. Toque no alto da parede.' : 'Não parece um teto. Toque onde a quina do canto 1 encontra o teto.');
       else this.marcarLeitura(l);
       return;
     }
@@ -251,13 +255,13 @@ export class Medicao {
 
   guardar() {
     const cantos = (this.k ? this.cantos : this.antigos ?? []).map(({ x, y }) => ({ x, y }));
-    if (cantos.length) prefs.gravar('rascunho', { metodo: this.modo, altura: this.altura, cantos, quando: Date.now() });
+    if (cantos.length) prefs.gravar('rascunho', { metodo: this.modo, tipo: this.tipo, altura: this.altura, cantos, quando: Date.now() });
     else prefs.apagar('rascunho');
   }
 
   // ---------- estado -> texto ----------
   situacao() {
-    const { fase, k, ar } = this;
+    const { fase, k, ar, parede } = this;
     const l = this.leitura ?? {};
     const r = { titulo: '', texto: '', valor: '', detalhe: '', botao: '', pode: true, ruim: false, pula: '' };
     if (this.perdido) {
@@ -278,7 +282,17 @@ export class Medicao {
     }
     if (fase === 'teto') {
       const alt = l.altura;
-      const bom = alt != null && alt >= TETO[0] && alt <= TETO[1];
+      const bom = alt != null && alt >= this.limites[0] && alt <= this.limites[1];
+      if (parede) {
+        return {
+          ...r, titulo: 'Agora a altura',
+          texto: l.virado ? 'Aponte para a parede que você marcou.'
+            : ar ? 'Toque no alto da parede, ou até onde o armário pode ir.' : 'Sem sair do lugar, suba a mira pela ponta 1 até o alto.',
+          valor: alt == null || l.virado ? 'Sem medida' : metro1(Math.max(0, alt)),
+          detalhe: `Largura: ${metro1(dist(this.cantos[0], this.cantos[1]))}`,
+          botao: 'Marcar a altura', pode: bom && !l.virado && (ar || Boolean(l.firme)),
+        };
+      }
       return {
         ...r, titulo: 'Agora o pé-direito',
         texto: l.virado ? 'Vire para o canto 1: a altura é medida na linha dele.'
@@ -354,6 +368,12 @@ export class Medicao {
         valor: vizinhos.length ? vizinhos.map((v) => metro1(dist(v, this.cantos[i]))).join(' e ') : `Canto ${i + 1}`, detalhe: vizinhos.length > 1 ? 'Paredes dos dois lados' : 'Parede ao lado',
       });
     } else if (this.dedo?.segurou) r.texto = 'O alvo está acima do dedo. Solte para marcar.';
+    if (parede && fase === 'cantos' && !this.dedo?.pego) {
+      const ponta = k ? 'direita' : 'esquerda';
+      Object.assign(r, { titulo: k ? 'Outra ponta da parede' : 'Uma ponta da parede', botao: `Marcar ponta ${k + 1}`, pula: '' });
+      if (!r.ruim && !this.dedo?.segurou && (r.pode || !k)) r.texto = `${ar ? 'Toque' : 'Mire'} no piso, no pé da parede, na ponta ${ponta}.`;
+      r.detalhe = k ? 'Largura' : 'Marque só o trecho que interessa';
+    }
     if (!firme && !ar) {
       r.pode = false;
       r.titulo = 'Segure firme';
@@ -379,7 +399,7 @@ export class Medicao {
     this.pode = r.pode;
     this.botaoMarcar.setAttribute('aria-disabled', String(!r.pode));
     this.botaoPula.hidden = !r.pula;
-    this.botaoEsc.hidden = this.fase !== 'cantos' || this.perdido;
+    this.botaoEsc.hidden = this.fase !== 'cantos' || this.perdido || this.parede;
     this.botaoDesfazer.disabled = this.perdido || (!this.k && !this.aux.length);
     this.desenharMini();
   }
@@ -431,12 +451,19 @@ export class Medicao {
     } else if (this.fase === 'retoma') this.retomar(p);
     else if (this.fase === 'volta') {
       this.fecho = erroDeFechamento(this.cantos, p).distancia;
-      this.fase = 'teto';
       if (this.fecho > FECHO_RUIM) {
         this.folha('Os cantos não fecharam bem', `A diferença foi de ${cm(this.fecho)}. Alguma marca saiu do lugar ou o celular perdeu a posição.`,
-          [['Refazer os cantos', () => this.recomecar()], ['Usar mesmo assim', () => {}]]);
-      }
+          [['Refazer os cantos', () => this.recomecar()], ['Usar mesmo assim', () => this.fechado()]]);
+      } else { this.fechado(); return; }
     }
+    this.guardar();
+    this.desenhar();
+  }
+
+  /** Contorno pronto. Área aberta não tem teto para medir. */
+  fechado() {
+    if (this.tipo === 'area') { this.concluir(null); return; }
+    this.fase = 'teto';
     this.guardar();
     this.desenhar();
   }
@@ -444,6 +471,7 @@ export class Medicao {
   incluir(p) {
     this.cantos.push(p);
     this.aoMarcar?.(p);
+    if (this.parede && this.k === 2) this.fase = 'teto';
   }
 
   retomar(p) {
@@ -453,7 +481,7 @@ export class Medicao {
     this.aux = [];
     if (dist(a, b) < PERTO_DEMAIS) return;
     const { cantos, diferenca } = reencaixar(this.antigos, a, b);
-    const valer = () => { this.antigos = null; this.trocarCantos(cantos); this.fase = 'cantos'; this.guardar(); this.desenhar(); };
+    const valer = () => { this.antigos = null; this.trocarCantos(cantos); this.fase = this.parede && cantos.length >= 2 ? 'teto' : 'cantos'; this.guardar(); this.desenhar(); };
     if (diferenca <= FECHO_RUIM) { valer(); return; }
     this.folha('As marcas não batem', `A parede 1 deu ${cm(diferenca)} de diferença da outra vez. Confira se mirou nos mesmos cantos.`,
       [['Marcar de novo', () => {}], ['Usar mesmo assim', valer]]);
@@ -465,7 +493,7 @@ export class Medicao {
       this.folha('Recomeçar este ambiente?', 'Os cantos marcados serão apagados.', [['Continuar medindo', () => {}], ['Recomeçar', () => this.recomecar()]]);
     } else if (this.fase === 'procura') this.aoUsarMira?.();
     else if (this.fase === 'esc') { this.fase = 'cantos'; this.aux = []; } else if (this.fase === 'teto') this.concluir(null);
-    else if (this.fase === 'volta') { this.fecho = null; this.fase = 'teto'; } else {
+    else if (this.fase === 'volta') { this.fecho = null; this.fechado(); return; } else {
       try {
         area(this.cantos);
         this.fase = 'volta';
@@ -486,6 +514,10 @@ export class Medicao {
   desfazer() {
     if (this.fase === 'esc' || this.fase === 'retoma') {
       if (this.aux.length) this.aux.pop(); else if (this.fase === 'esc') this.fase = 'cantos';
+    } else if (this.fase === 'teto' && this.parede) {
+      this.aoTirar?.(this.cantos.at(-1));
+      this.cantos.pop();
+      this.fase = 'cantos';
     } else if (this.fase === 'teto') { this.fase = 'volta'; this.fecho = null; } else if (this.fase === 'volta') this.fase = 'cantos';
     else if (this.k) {
       const tirado = this.cantos.pop(); // fora da chamada opcional: com ?. o argumento pode nem ser avaliado
@@ -498,9 +530,14 @@ export class Medicao {
 
   concluir(peDireito) {
     try {
+      if (this.parede) {
+        const cantos = paredeDeFrente(dist(this.cantos[0], this.cantos[1]), peDireito);
+        this.aoConcluir({ metodo: this.modo, tipo: this.tipo, cantos, peDireito: null, fecho: null });
+        return;
+      }
       const cantos = deitar(this.cantos.map(({ x, y }) => ({ x, y })));
       area(cantos);
-      this.aoConcluir({ metodo: this.modo, cantos, peDireito, fecho: this.fecho });
+      this.aoConcluir({ metodo: this.modo, tipo: this.tipo, cantos, peDireito, fecho: this.fecho });
     } catch (erro) { this.folha('Não dá para fechar assim', recado(erro), [['Voltar', () => {}]]); }
   }
 

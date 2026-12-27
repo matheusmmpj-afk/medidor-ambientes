@@ -90,6 +90,8 @@ a.b{text-decoration:none}
 .forma .recorte{fill:none;stroke:var(--tinta-2);stroke-width:1.5;stroke-dasharray:5 4}
 .forma text{font:var(--t-apoio);font-size:11px;fill:var(--tinta-2);text-anchor:middle}
 .formas{border:0;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--e2)}
+.formas.tres{grid-template-columns:1fr 1.25fr 1fr;margin-bottom:var(--e1)}
+.formas[hidden]{display:none}
 .formas legend{font:var(--t-rotulo);padding:0;margin-bottom:var(--e1)}
 .formas label{position:relative;display:block}
 .formas input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0}
@@ -178,7 +180,7 @@ a.b{text-decoration:none}
 #desenho .trena text{fill:var(--sobre-trena)}#desenho .no-numero{fill:var(--superficie)}
 #desenho .aviso-movel{fill:var(--erro)}#desenho .area{font:var(--t-medida)}
 .selo{background:var(--trena);color:var(--sobre-trena);font:var(--t-cota);padding:6px 8px;border-radius:2px;flex:none}
-.ferr{display:grid;grid-template-columns:repeat(4,1fr);padding:var(--e1) var(--e2)}
+.ferr{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:var(--e1) var(--e2)}
 .ferr button{background:none;border:0;min-height:60px;display:grid;place-items:center;align-content:center;gap:4px;font:var(--t-apoio);border-radius:var(--raio)}
 .abas{display:grid;grid-template-columns:repeat(3,1fr);background:var(--superficie);border-top:1px solid var(--linha);padding-bottom:var(--seguro-base)}
 .abas a{min-height:56px;display:grid;place-items:center;text-decoration:none;color:var(--tinta-2);font:var(--t-rotulo);border-top:3px solid transparent}

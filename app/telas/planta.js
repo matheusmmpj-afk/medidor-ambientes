@@ -1,5 +1,5 @@
 // Planta interativa em SVG. A escala é só para desenhar; toda medida mostrada vem do núcleo.
-import { area, areaComSinal, autoIntersecta, esquadrejar, paredes } from '../../nucleo/geometria.js';
+import { area, areaComSinal, autoIntersecta, esquadrejar, extensao, paredes } from '../../nucleo/geometria.js';
 import { cantosDoMovel, verificarMoveis } from '../../nucleo/moveis.js';
 import { novoId } from '../../nucleo/modelo.js';
 import { $, digitado, h, ic, m2, metros, n, NBSP, num, recado, s, torrada } from '../base.js';
@@ -13,6 +13,7 @@ const SETAS = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, 0.01]
 
 export function planta(acoes) {
   const { amb, mudar } = acoes;
+  const frente = amb.tipo === 'parede'; // desenho de frente: y é altura, e o "móvel" é o armário
   let esc = null; // { W, H, k, ox, oy }
   let ultimas = []; // cotas do último desenho
   let gesto = null;
@@ -26,11 +27,16 @@ export function planta(acoes) {
     topo(amb.nome, '#/', desf, acoes.exportar(), acoes.menu()),
     desenho, faixa,
     h('div.ferr', null,
-      ferramenta('porta', 'Porta', () => folhaAbertura(null, 'porta')),
-      ferramenta('janela', 'Janela', () => folhaAbertura(null, 'janela')),
-      ferramenta('movel', 'Móvel', () => folhaMovel(null)),
+      frente ? [
+        ferramenta('movel', 'Armário', () => folhaMovel(null)),
+        ferramenta('janela', 'Obstáculo', () => folhaMovel(null, { nome: 'Janela', l: 1.2, p: 1.2, y: 1 })),
+      ] : [
+        amb.tipo !== 'area' && ferramenta('porta', 'Porta', () => folhaAbertura(null, 'porta')),
+        amb.tipo !== 'area' && ferramenta('janela', 'Janela', () => folhaAbertura(null, 'janela')),
+        ferramenta('movel', 'Móvel', () => folhaMovel(null)),
+      ],
       ferramenta('esq', 'Endireitar', folhaEndireitar)),
-    abas(amb.id, 'planta'));
+    abas(amb.id, 'planta', amb.tipo));
 
   // ---------- desenho ----------
   const px = (p) => [esc.ox + p.x * esc.k, esc.oy - p.y * esc.k];
@@ -148,7 +154,7 @@ export function planta(acoes) {
     const foco = document.activeElement?.closest?.('#desenho [tabindex]');
     const chave = foco && ['canto', 'parede', 'movel', 'abertura'].find((c) => c in foco.dataset);
     const qual = chave && foco.dataset[chave];
-    desenho.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `Planta: ${a.nome}` }, partes));
+    desenho.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': `${frente ? 'Vista de frente' : 'Planta'}: ${a.nome}` }, partes));
     if (chave) desenho.querySelector(`[data-${chave}="${CSS.escape(qual)}"]`)?.focus({ preventScroll: true });
   }
 
@@ -183,8 +189,8 @@ export function planta(acoes) {
     const m = amb.moveis.find((x) => x.id === escolhido);
     if (m) {
       faixa.replaceChildren(
-        h('p', null, h('b', null, m.nome), ` ${n(m.largura)} × ${n(m.profundidade)}${NBSP}m`),
-        h('button.b.dois', { onclick: () => girar(m.id) }, ic('gira'), 'Girar'),
+        h('p', null, h('b', null, m.nome), ` ${n(m.largura)} × ${n(m.profundidade)}${NBSP}m`, frente && h('br'), frente && sobras(m)),
+        ...(frente ? [] : [h('button.b.dois', { onclick: () => girar(m.id) }, ic('gira'), 'Girar')]),
         h('button.b.dois', { onclick: () => folhaMovel(m) }, 'Editar'));
       return;
     }
@@ -197,6 +203,14 @@ export function planta(acoes) {
       faixa.replaceChildren(h('p', null, h('b', null, 'Estimativa.'), ' Meça uma parede com a trena para acertar a escala.'),
         h('button.b', { onclick: () => folhaParede(maiorParede(amb)) }, 'Calibrar'));
     }
+  }
+
+  /** Quanto sobra em volta do armário. Negativo é o quanto falta. */
+  function sobras(m) {
+    const e = extensao(amb.cantos);
+    const q = extensao(cantosDoMovel(m));
+    const cm = (v) => `${Math.round(v * 100)}${NBSP}cm`;
+    return `Sobra: esquerda ${cm(q.x0 - e.x0)}, direita ${cm(e.x1 - q.x1)}, em cima ${cm(e.y1 - q.y1)}, embaixo ${cm(q.y0 - e.y0)}`;
   }
 
   const girar = (id) => mudar((a) => {
@@ -228,13 +242,24 @@ export function planta(acoes) {
     if (g.alvo.tipo === 'canto') {
       moverCanto(a, g.alvo.i, { x: g.de.x + p.x - g.toque.x, y: g.de.y + p.y - g.toque.y });
     } else if (g.alvo.tipo === 'movel') {
-      Object.assign(a.moveis.find((m) => m.id === g.alvo.id), { x: g.de.x + p.x - g.toque.x, y: g.de.y + p.y - g.toque.y });
+      const m = a.moveis.find((x) => x.id === g.alvo.id);
+      Object.assign(m, { x: g.de.x + p.x - g.toque.x, y: g.de.y + p.y - g.toque.y });
+      if (frente && g.x != null) encostar(a, m); // só com o dedo: a seta precisa andar 1 cm
     } else {
       const ab = a.aberturas.find((x) => x.id === g.alvo.id);
       const parede = paredes(a.cantos)[ab.parede];
       const anda = (p.x - g.toque.x) * Math.cos(parede.angulo) + (p.y - g.toque.y) * Math.sin(parede.angulo);
       ab.posicao = Math.max(0, Math.min(parede.comprimento - ab.largura, g.de + anda));
     }
+  }
+
+  /** Armário solto perto do piso, do teto ou da ponta encosta sozinho. */
+  function encostar(a, m) {
+    const e = extensao(a.cantos);
+    const q = extensao(cantosDoMovel(m));
+    const perto = (...ds) => ds.filter((d) => Math.abs(d) < 0.05).sort((x, y) => Math.abs(x) - Math.abs(y))[0] ?? 0;
+    m.x += perto(e.x0 - q.x0, e.x1 - q.x1);
+    m.y += perto(e.y0 - q.y0, e.y1 - q.y1);
   }
 
   desenho.addEventListener('pointerdown', (e) => {
@@ -470,22 +495,22 @@ export function planta(acoes) {
     return opcoes.sort((a, b) => Math.abs(a - meio) - Math.abs(b - meio))[0] ?? meio;
   }
 
-  function folhaMovel(m) {
+  function folhaMovel(m, base = frente ? { nome: 'Armário', l: 1.6, p: 2.2, y: 0 } : { nome: 'Sofá', l: 2.2, p: 0.95 }) {
     abrirFolha((fechar) => {
-      const nome = campo('Nome', m?.nome ?? 'Sofá', { inputmode: 'text', maxlength: '40' });
-      const largura = campo('Largura (m)', digitado(m?.largura ?? 2.2));
-      const fundo = campo('Profundidade (m)', digitado(m?.profundidade ?? 0.95));
+      const nome = campo('Nome', m?.nome ?? base.nome, { inputmode: 'text', maxlength: '40' });
+      const largura = campo('Largura (m)', digitado(m?.largura ?? base.l));
+      const fundo = campo(frente ? 'Altura (m)' : 'Profundidade (m)', digitado(m?.profundidade ?? base.p));
       const giro = campo('Giro (graus)', m ? digitado(Math.round((m.rotacao * 1800) / Math.PI) / 10, 1) : '0');
       const erro = linhaDeErro();
       const ok = (e) => {
         e.preventDefault();
         const [l, p, g] = [num(largura.entrada.value), num(fundo.entrada.value), num(giro.entrada.value)];
-        if (!l || !p) return erro.dizer('Digite largura e profundidade em metros. Ex.: 0,95', l ? fundo.entrada : largura.entrada);
+        if (!l || !p) return erro.dizer(`Digite largura e ${frente ? 'altura' : 'profundidade'} em metros. Ex.: 0,95`, l ? fundo.entrada : largura.entrada);
         if (g == null) return erro.dizer('Digite o giro em graus, de 0 a 360.', giro.entrada);
         const novo = { id: m?.id ?? novoId(), nome: nome.entrada.value.trim() || 'Móvel', largura: l, profundidade: p, rotacao: ((g % 360) * Math.PI) / 180 };
         try {
           mudar((a) => {
-            Object.assign(novo, m ? { x: m.x, y: m.y } : lugarLivre(novo));
+            Object.assign(novo, m ? { x: m.x, y: m.y } : lugarLivre(novo, base.y));
             const k = a.moveis.findIndex((x) => x.id === novo.id);
             if (k >= 0) a.moveis[k] = novo; else a.moveis.push(novo);
           });
@@ -496,24 +521,26 @@ export function planta(acoes) {
         return undefined;
       };
       return [
-        h('h2', null, m ? 'Editar móvel' : 'Ver se um móvel cabe'),
-        h('form.pilha', { onsubmit: ok, novalidate: true }, nome, h('div.par.c2', null, largura, fundo), giro,
-          h('p.apoio', null, 'Serve para estudar a posição. Para móvel planejado e esquadria, meça com trena.'), erro,
-          h('button.b', { type: 'submit' }, m ? 'Salvar' : 'Colocar na planta')),
-        m && h('button.b.txt', { onclick: () => { escolhido = null; fechar(); mudar((a) => { a.moveis = a.moveis.filter((x) => x.id !== m.id); }); } }, 'Tirar da planta'),
+        h('h2', null, m ? `Editar ${frente ? 'item' : 'móvel'}` : frente ? (base.y ? 'Marcar um obstáculo' : 'Ver se o armário cabe') : 'Ver se um móvel cabe'),
+        h('form.pilha', { onsubmit: ok, novalidate: true }, nome, h('div.par.c2', null, largura, fundo), !frente && giro,
+          h('p.apoio', null, frente && base.y ? 'Janela, porta, tomada ou o que atrapalhar. Depois arraste para o lugar.' : 'Serve para estudar a posição. Para móvel planejado e esquadria, meça com trena.'), erro,
+          h('button.b', { type: 'submit' }, m ? 'Salvar' : frente ? 'Colocar na parede' : 'Colocar na planta')),
+        m && h('button.b.txt', { onclick: () => { escolhido = null; fechar(); mudar((a) => { a.moveis = a.moveis.filter((x) => x.id !== m.id); }); } }, frente ? 'Tirar da parede' : 'Tirar da planta'),
         botaoFechar(fechar),
       ].filter(Boolean);
     });
   }
 
   /** Entra onde cabe, o mais perto do meio. Se não couber em lugar nenhum, entra no meio e avisa. */
-  function lugarLivre(movel) {
+  function lugarLivre(movel, base) {
     const xs = amb.cantos.map((c) => c.x);
     const ys = amb.cantos.map((c) => c.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const meio = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
+    const meio = { x: (x0 + x1) / 2, y: base == null ? (y0 + y1) / 2 : y0 + base + movel.profundidade / 2 };
     const pontos = [];
     for (let i = 0; i <= 20; i++) for (let j = 0; j <= 20; j++) pontos.push({ x: x0 + ((x1 - x0) * i) / 20, y: y0 + ((y1 - y0) * j) / 20 });
+    pontos.push(meio);
+    if (base != null) for (let i = 0; i <= 40; i++) pontos.push({ x: x0 + movel.largura / 2 + ((x1 - x0 - movel.largura) * i) / 40, y: meio.y });
     pontos.sort((a, b) => Math.hypot(a.x - meio.x, a.y - meio.y) - Math.hypot(b.x - meio.x, b.y - meio.y));
     return pontos.find((p) => {
       const v = verificarMoveis({ ...amb, moveis: [...amb.moveis, { ...movel, ...p }] }).at(-1);

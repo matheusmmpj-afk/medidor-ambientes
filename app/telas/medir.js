@@ -1,5 +1,5 @@
 // Antes e depois da câmera: escolha do método, preparo, digitação, estados de erro e gravação.
-import { area, retangulo } from '../../nucleo/geometria.js';
+import { area, paredeDeFrente, retangulo } from '../../nucleo/geometria.js';
 import { novoId } from '../../nucleo/modelo.js';
 import { $, h, ic, n, NBSP, num, plural, prefs, recado, s } from '../base.js';
 import { abrirAR, arDisponivel } from '../camera/ar.js';
@@ -12,6 +12,19 @@ import { topo } from './comum.js';
 const LOJA = 'https://play.google.com/store/apps/details?id=com.google.ar.core';
 let metodo = null; // 'ar' | 'mira', escolhido para a próxima medição
 let temAR = false;
+let tipo = 'comodo'; // o que medir
+const TIPOS = [['comodo', 'Cômodo'], ['area', 'Área de piso'], ['parede', 'Parede']];
+const EXPLICA = {
+  comodo: 'Sala, quarto, cozinha: piso, paredes e pé-direito.',
+  area: 'Garagem, varanda, quintal: só o piso, mesmo sem parede em volta.',
+  parede: 'Largura e altura, para armário, painel ou revestimento.',
+};
+/** Escolha do que medir. `mudou` redesenha o que depende dela. */
+function escolhaDeTipo(mudou) {
+  const explica = h('p.apoio', null, EXPLICA[tipo]);
+  return h('div', null, h('fieldset.formas.tres', null, h('legend', null, 'O que você vai medir?'),
+    TIPOS.map(([v, t]) => h('label', null, h('input', { type: 'radio', name: 'tipo', value: v, checked: v === tipo, onchange: () => { tipo = v; explica.textContent = EXPLICA[v]; mudou(); } }), h('span', null, t)))), explica);
+}
 let camera = null; // { fechar } enquanto a câmera está aberta
 let abrindo = false;
 
@@ -20,7 +33,7 @@ export async function conferirAR() {
   return temAR;
 }
 /** Volta para a escolha automática: AR quando o aparelho oferece, senão a mira. */
-export const metodoPreferido = () => { metodo = null; };
+export const metodoPreferido = () => { metodo = null; tipo = 'comodo'; };
 const celular = () => matchMedia('(any-pointer:coarse)').matches || navigator.userAgentData?.mobile === true;
 const ir = (rota) => location.replace(`#/${rota}`);
 
@@ -39,7 +52,15 @@ export function preparo() {
   if (usar === 'ar' && !temAR) return estadoDe('semar');
   const rascunho = prefs.ler('rascunho');
   const continuar = prefs.ler('continuar') === true && rascunho?.cantos?.length >= 2 ? rascunho : null;
+  if (continuar) tipo = continuar.tipo ?? 'comodo';
   const ar = usar === 'ar';
+  const passos = h('span');
+  const explicar = () => {
+    passos.textContent = tipo === 'parede' ? 'Toque nas duas pontas da parede, no piso, e depois no alto dela. Segure o dedo para ajustar.'
+      : tipo === 'area' ? 'Ande em volta e toque na tela em cima de cada ponta da área, em ordem. Segure o dedo para ajustar.'
+        : 'Ande pelo cômodo e toque na tela em cima de cada canto do piso, em ordem. Segure o dedo para ajustar.';
+  };
+  explicar();
   const altura = { v: Math.min(1.9, Math.max(0.8, continuar?.altura ?? prefs.ler('altura', 1.4))) };
   const erro = linhaDeErro();
   const abrir = h('button.b', { id: 'abrir', onclick: () => abrirCamera(ar ? 'ar' : 'mira', altura.v, continuar, abrir) }, 'Abrir a câmera');
@@ -55,10 +76,11 @@ export function preparo() {
   return h('section.tela.preparo', null, topo(ar ? 'Medir com a câmera' : 'Medir pela mira', '#/'),
     h('div.rola.pilha', null,
       continuar && h('p.faixa.solta', null, `Você vai marcar de novo os cantos 1 e 2, e o app recoloca os ${continuar.cantos.length}.`),
+      !continuar && escolhaDeTipo(explicar),
       ar ? figuraAR() : figuraMira(cota),
       ar ? h('ul.lista', null,
         item('cubo', 'Acenda a luz e chegue perto de cada canto. Piso liso ou escuro demora mais a ser reconhecido.'),
-        item('alvo', 'Ande pelo cômodo e toque na tela em cima de cada canto do piso, em ordem. Segure o dedo para ajustar.'))
+        h('li', null, ic('alvo'), passos))
         : [h('div', null, h('h2', { id: 'ha' }, 'Altura do celular até o piso'),
           h('p.apoio', null, 'Não é a sua altura. Se der, confira com a trena: 5 cm de erro aqui mudam tudo em cerca de 4%.'),
           h('div.passo', null,
@@ -100,7 +122,7 @@ async function abrirCamera(modo, altura, rascunho, botao) {
   const retomar = rascunho?.cantos ?? null;
   const fim = (rota) => { camera = null; ir(rota); };
   const comum = {
-    raiz, altura, retomar,
+    raiz, altura, retomar, tipo,
     aoConcluir: (r) => { camera = null; guardarMedicao(r); },
     aoSair: ({ apagar }) => { if (apagar) prefs.apagar('rascunho'); fim(''); },
   };
@@ -126,17 +148,18 @@ async function abrirCamera(modo, altura, rascunho, botao) {
 
 // ---------- gravação ----------
 /** Grava o ambiente novo e abre a planta. Se o banco falhar, a planta abre do mesmo jeito, com aviso. */
-export async function guardarMedicao({ metodo: como, cantos, peDireito, fecho = null, calibrado = false }) {
+export async function guardarMedicao({ metodo: como, tipo: qual = 'comodo', cantos, peDireito, fecho = null, calibrado = false }) {
   const agora = new Date().toISOString();
   const novo = {
-    id: novoId(), projetoId: null, nome: 'Ambiente', criadoEm: agora, alteradoEm: agora, metodo: como, cantos, peDireito,
+    id: novoId(), projetoId: null, nome: 'Ambiente', criadoEm: agora, alteradoEm: agora, metodo: como, tipo: qual, cantos, peDireito,
     aberturas: [], calibrado, trena: null, fecho, observacao: '', moveis: [],
   };
   const nomear = (lista) => {
     const usados = new Set(lista.map((a) => a.nome));
+    const base = qual === 'parede' ? 'Parede' : qual === 'area' ? 'Área' : 'Ambiente';
     let i = lista.length + 1;
-    while (usados.has(`Ambiente ${i}`)) i += 1;
-    novo.nome = `Ambiente ${i}`;
+    while (usados.has(`${base} ${i}`)) i += 1;
+    novo.nome = `${base} ${i}`;
   };
   try {
     const projeto = await projetoDeDestino();
@@ -172,15 +195,25 @@ export function manual() {
   const alto = campo('Pé-direito (m), opcional', '', { placeholder: '2,60' });
   const erro = linhaDeErro();
   const recorte = h('div.par.c2', { hidden: true }, rl, rc);
+  const segunda = $('span', comprimento) ?? comprimento.firstChild;
+  const rodape = h('p.apoio', null, 'Outros formatos você ajusta depois na planta: toque numa parede para pôr um canto e arraste.');
   const figura = h('div.forma');
   const desenhar = () => {
+    const frente = tipo === 'parede';
+    if (frente) forma = 'reto';
+    comprimento.entrada.placeholder = frente ? '2,60' : '4,20';
+    segunda.textContent = frente ? 'Altura (m)' : 'Comprimento (m)';
+    formatos.hidden = frente;
+    rodape.hidden = frente;
+    alto.hidden = tipo !== 'comodo';
     recorte.hidden = forma !== 'ele';
-    figura.replaceChildren(s('svg', { viewBox: '0 0 200 120', role: 'img', 'aria-label': forma === 'ele' ? 'Planta em L: o recorte fica no canto de cima, à direita' : 'Planta retangular' },
+    figura.replaceChildren(s('svg', { viewBox: '0 0 200 120', role: 'img', 'aria-label': frente ? 'Parede vista de frente' : forma === 'ele' ? 'Planta em L: o recorte fica no canto de cima, à direita' : 'Planta retangular' },
       s('path.muro', { d: forma === 'ele' ? 'M40 10H110V50H160V110H40Z' : 'M40 10H160V110H40Z' }),
       forma === 'ele' && s('path.recorte', { d: 'M110 10H160V50' }),
       forma === 'ele' && s('text', { x: 135, y: 32 }, 'recorte')));
   };
   const opcao = (v, t) => h('label', null, h('input', { type: 'radio', name: 'forma', value: v, checked: v === forma, onchange: () => { forma = v; desenhar(); } }), h('span', null, t));
+  const formatos = h('fieldset.formas', null, h('legend', null, 'Formato'), opcao('reto', 'Retângulo'), opcao('ele', 'Em L'));
   desenhar();
 
   const medida = (c, nome, limite = 50) => {
@@ -194,12 +227,12 @@ export function manual() {
     e.preventDefault();
     erro.textContent = '';
     const w = medida(largura, 'a largura'); if (!w) return;
-    const c = medida(comprimento, 'o comprimento'); if (!c) return;
+    const c = medida(comprimento, tipo === 'parede' ? 'a altura' : 'o comprimento'); if (!c) return;
     let peDireito = null;
-    if (alto.entrada.value.trim()) { peDireito = medida(alto, 'o pé-direito', 12); if (!peDireito) return; }
+    if (tipo === 'comodo' && alto.entrada.value.trim()) { peDireito = medida(alto, 'o pé-direito', 12); if (!peDireito) return; }
     let cantos;
     try {
-      cantos = retangulo(w, c);
+      cantos = tipo === 'parede' ? paredeDeFrente(w, c) : retangulo(w, c);
       if (forma === 'ele') {
         const a = medida(rl, 'a largura do recorte'); if (!a) return;
         const b = medida(rc, 'o comprimento do recorte'); if (!b) return;
@@ -210,14 +243,14 @@ export function manual() {
     } catch (falha) { erro.dizer(recado(falha)); return; }
     const botao = $('.pe .b', e.target);
     botao.disabled = true;
-    await guardarMedicao({ metodo: 'manual', cantos, peDireito, calibrado: true });
+    await guardarMedicao({ metodo: 'manual', tipo, cantos, peDireito, calibrado: true });
   };
   return h('form.tela', { onsubmit: criar, novalidate: true }, topo('Digitar medidas', '#/'),
     h('div.rola.pilha', null,
-      h('fieldset.formas', null, h('legend', null, 'Formato do cômodo'), opcao('reto', 'Retângulo'), opcao('ele', 'Em L')),
+      escolhaDeTipo(desenhar), formatos,
       figura,
       h('div.par.c2', null, largura, comprimento), recorte, alto, erro,
-      h('p.apoio', null, 'Outros formatos você ajusta depois na planta: toque numa parede para pôr um canto e arraste.')),
+      rodape),
     h('div.pe', null, h('button.b', { type: 'submit' }, 'Criar planta')));
 }
 
@@ -234,8 +267,8 @@ export function interrompida() {
         q >= 2 ? 'Para continuar, você marca de novo os cantos 1 e 2 e o app recoloca os outros.' : 'Com um canto só não dá para continuar: comece de novo.')),
     h('div.pe.col', null,
       q >= 2 && h('button.b', { onclick: () => { metodo = r.metodo; prefs.gravar('continuar', true); location.hash = '#/medir'; } }, 'Continuar de onde parei'),
-      fecha && h('button.b.dois', { onclick: () => guardarMedicao({ metodo: r.metodo, cantos: deitar(r.cantos), peDireito: null }) }, 'Usar os cantos marcados'),
-      h(q >= 2 ? 'button.b.txt' : 'button.b', { onclick: () => { prefs.apagar('rascunho'); prefs.apagar('continuar'); metodo = r.metodo; location.hash = '#/medir'; } }, 'Recomeçar')));
+      fecha && h('button.b.dois', { onclick: () => guardarMedicao({ metodo: r.metodo, tipo: r.tipo, cantos: deitar(r.cantos), peDireito: null }) }, 'Usar os cantos marcados'),
+      h(q >= 2 ? 'button.b.txt' : 'button.b', { onclick: () => { prefs.apagar('rascunho'); prefs.apagar('continuar'); metodo = r.metodo; tipo = r.tipo ?? 'comodo'; location.hash = '#/medir'; } }, 'Recomeçar')));
 }
 
 // ---------- estados ----------
