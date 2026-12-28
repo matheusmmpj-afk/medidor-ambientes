@@ -13,7 +13,7 @@ import { guardarMedicao } from './medir.js';
 
 const NOME = { altura: 'Altura', piso: 'Largura', parede: 'Largura ou altura do vão' };
 const TITULO = { altura: 'Altura desta parede', piso: 'Largura deste piso', parede: NOME.parede };
-const FUNDO = { piso: 'rgb(255 199 31 / .13)', canteiro: 'rgb(134 180 105 / .22)' };
+const FUNDO = { piso: 'rgb(255 199 31 / .13)', escondido: 'rgb(255 199 31 / .3)', canteiro: 'rgb(134 180 105 / .22)' };
 const PEQUENA = 0.8; // m: medida calculada menor que isto só aparece com a foto ampliada
 const VAIVEM_MS = 1600; // a fita enquanto não há andamento para mostrar
 const PODE_ERRAR = 0.15;
@@ -131,6 +131,8 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     for (const r of f.regioes.filter((o) => o.tipo !== 'piso' && mostra(null, o))) area(r.pontos, donoDe(t, r)?.conta, 'parede');
     // O mesmo piso pode ter sido achado em pedaços: um contorno só.
     for (const g of new Set(f.regioes.filter((r) => r.tipo === 'piso' && mostra(null, r)).map((r) => donoDe(t, r)))) if (g) area(contas.naFoto(f, g), g.conta, 'piso');
+    // O que foi deduzido atrás de objetos aparece tracejado, para a pessoa conferir.
+    for (const r of f.regioes) { const g = r.escondido && !r.aMao && mostra(null, r) && donoDe(t, r); if (g && g.conta && !g.soVisto) for (const l of r.escondido) d.contorno(l, COR.conta, true, { larg: 1.5, tracejado: [5, 4], fundo: FUNDO.escondido }); }
     const canteiros = t.grupos.filter((g) => g.tipo === 'canteiro' && mostra(null, g)).map((g) => ({ g, ps: contas.naFoto(f, g) })).filter(({ ps }) => ps.length > 2);
     for (const { g, ps } of canteiros) area(ps, g.conta, 'canteiro');
 
@@ -349,7 +351,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       const a = contas.area(g);
       const li = h('li', null,
         h('button.conta-area', { 'aria-pressed': String(g.conta), 'aria-label': `${g.nome}${a ? `, ${m2(a.valor)}` : ''}. ${g.conta ? 'Tirar da conta' : 'Contar'}`, onclick: () => { contar(g, !g.conta); mudou(); } },
-          h('span.cx', null, ic('ok')), h('span.nm', null, g.nome, g.tipo === 'canteiro' && h('small', null, 'à parte, não soma no piso')), h('span.vl', null, a && m2(a.valor))),
+          h('span.cx', null, ic('ok')), h('span.nm', null, g.nome, g.tipo === 'canteiro' && h('small', null, 'à parte, não soma no piso'), a && !g.soVisto && contas.escondida(g) > 0 && h('small', null, `${m2(contas.escondida(g))} atrás de objetos`)), h('span.vl', null, a && m2(a.valor))),
         botaoIcone('editar', `Editar ${g.nome}`, () => folhaArea(g, em3d ? null : g.membros.find((m) => m.foto === f)?.r ?? null)));
       li.style.setProperty('--cor', `var(${cores[i]})`);
       return li;
@@ -460,8 +462,10 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     abrirFolha((fechar) => {
       const nome = campo('Nome', g.nome, { inputmode: 'text', maxlength: '60', autocapitalize: 'sentences' });
       const conta = h('input', { type: 'checkbox', role: 'switch', checked: g.conta });
-      const ok = (e) => { e.preventDefault(); g.nome = nome.entrada.value.trim() || g.nome; if (g.conta !== conta.checked) contar(g, conta.checked); fechar(); mudou(); };
       const a = contas.area(g);
+      const tapado = a ? contas.escondida(g) : 0;
+      const atras = tapado > 0 && h('input', { type: 'checkbox', role: 'switch', checked: !g.soVisto });
+      const ok = (e) => { e.preventDefault(); g.nome = nome.entrada.value.trim() || g.nome; if (g.conta !== conta.checked) contar(g, conta.checked); if (atras) g.soVisto = !atras.checked; fechar(); mudou(); };
       const sugestoes = g.tipo === 'piso' ? ['Concreto', 'Intertravado', 'Garagem', 'Calçada', 'Quintal'] : g.tipo === 'canteiro' ? ['Canteiro', 'Jardim', 'Horta', 'Grama'] : ['Parede', 'Muro', 'Portão', 'Porta'];
       const amostra = h('i.amostra');
       amostra.style.setProperty('--cor', `var(${materiais(t.grupos.map((o) => o.tipo))[t.grupos.indexOf(g)]})`);
@@ -476,6 +480,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
         h('form.pilha', { onsubmit: ok, novalidate: true }, nome,
           h('div.fichas', null, sugestoes.map((s) => h('button', { onclick: () => { nome.entrada.value = s; } }, s))),
           h('label.marca', null, h('span', null, 'Contar e salvar esta área', h('small', null, 'Desligada, ela sai do total.')), conta),
+          atras && h('label.marca', null, h('span', null, `Contar ${m2(tapado)} atrás de objetos`, h('small', null, 'O app viu a parede por cima deles e levou o piso até ela.')), atras),
           h('button.b', { type: 'submit' }, 'Pronto')),
         r && h('button.b.txt', { onclick: () => { fechar(); ajustar(r); } }, 'Acertar o contorno'),
       ];

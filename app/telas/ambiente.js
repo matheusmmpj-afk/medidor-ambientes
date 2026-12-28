@@ -11,6 +11,7 @@ import { materiais } from './materiais.js';
 
 const historicos = new Map(); // id -> versões anteriores, só enquanto o app está aberto
 const LIMITE = 60;
+let solto = null; // id do ambiente destrancado: um de cada vez, e só até sair dele
 
 export function telaAmbiente(id, aba) {
   const amb = estado.projetos.flatMap((p) => p.ambientes).find((a) => a.id === id);
@@ -20,6 +21,7 @@ export function telaAmbiente(id, aba) {
   amb.trena ??= null;
   estado.ambiente = amb;
   prefs.gravar('projeto', amb.projetoId);
+  if (solto !== id) solto = null;
   const historico = historicos.get(id) ?? [];
   historicos.set(id, historico);
   let tela;
@@ -99,8 +101,15 @@ export function telaAmbiente(id, aba) {
       h('button.op', { onclick: excluir }, ic('lixo'), h('b', null, 'Excluir ambiente'))),
   ], { sair: 'Fechar' });
 
+  const trancar = (sim) => {
+    solto = sim ? null : id;
+    refazer();
+    torrada(sim ? 'Trancado.' : 'Destrancado. Ele tranca sozinho quando você sair.');
+  };
   const acoes = {
-    amb, mudar, desfazer,
+    amb, mudar, desfazer, trancar,
+    trancado: () => solto !== id,
+    cadeado: () => (solto === id ? botaoIcone('aberto', 'Trancar', () => trancar(true)) : botaoIcone('cadeado', 'Destrancar para ajustar', () => trancar(false))),
     temHistorico: () => historico.length > 0,
     salvar: () => salvar(amb),
     exportar: () => botaoIcone('exp', 'Exportar', () => folhaExportar(amb)),
@@ -122,6 +131,10 @@ export function telaAmbiente(id, aba) {
     tela.aoMostrar?.();
     if (prefs.ler('batizar') === amb.id) { prefs.apagar('batizar'); renomear(); }
   };
-  casca.aoSair = () => { tela.aoSair?.(); gravarAgora(); };
+  casca.aoSair = () => {
+    if (!location.hash.startsWith(`#/a/${id}/`)) solto = null; // trocar de aba não é sair
+    tela.aoSair?.();
+    gravarAgora();
+  };
   return casca;
 }

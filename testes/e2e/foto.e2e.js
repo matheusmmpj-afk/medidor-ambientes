@@ -1,7 +1,7 @@
 // Medir por foto, com fotos geradas por uma câmera calculada: o tamanho certo é conhecido.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { abaDe, abrir, banco, caso, chromium, espera, fim, servir } from './base.js';
+import { abaDe, abrir, banco, caso, chromium, destrancar, espera, fim, servir } from './base.js';
 import { pintar } from '../nucleo/cena.js';
 
 const s = await servir();
@@ -415,6 +415,7 @@ await caso('dedo: a folha aberta pelo toque continua aberta, na foto, no 3D e na
   await p.locator('.prancha a').first().tap(); // duas áreas salvas: vai para o início
   await p.waitForSelector('#desenho svg');
   await espera(400); // a planta se redesenha ao acertar o tamanho
+  await destrancar(p);
   const q = await cantos.first().boundingBox();
   await abre(q.x + q.width / 2, q.y + q.height / 2, 'canto da planta');
   await fora('planta');

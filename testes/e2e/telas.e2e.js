@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { readFile, readdir } from 'node:fs/promises';
-import { abaDe, abrir, banco, caso, chromium, criarManual, espera, fim, servir } from './base.js';
+import { abaDe, abrir, banco, caso, chromium, criarManual, destrancar, espera, fim, servir } from './base.js';
 
 const PRINTS = process.env.PRINTS;
 const s = await servir();
@@ -108,6 +108,7 @@ await caso('planta em L: área certa e cotas sem sobreposição em L, U, nicho e
 await caso('arrastar canto com lupa, desfazer, setas e campos', async () => {
   const p = await abrir(b, s.url);
   await criarManual(p, { largura: '4', comprimento: '3' });
+  await destrancar(p);
   await arrastar(p, p.locator('[data-canto="2"]'), -40, 30, async () => {
     assert.ok(await p.locator('.lupa').isVisible());
     assert.match(await p.locator('.lupa span').innerText(), /m · .*m/);
@@ -136,9 +137,55 @@ await caso('arrastar canto com lupa, desfazer, setas e campos', async () => {
   await p.context().close();
 });
 
+await caso('cadeado: abre trancado, nada muda o desenho; destranca, muda de aba, e tranca ao sair', async () => {
+  const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
+  await criarManual(p, { largura: '4', comprimento: '3', nome: 'Sala de estar' });
+  const antes = (await gravado(p))[0].cantos;
+  assert.equal(await p.locator('[data-canto]').count(), 0, 'sem alças');
+  assert.equal(await p.locator('.topo').getByRole('button', { name: 'Desfazer' }).count(), 0);
+  assert.equal(await p.locator('.ferr button').count(), 1);
+  await foto(p, 'cadeado-fechado-360');
+  for (const i of [0, 1, 2, 3]) await arrastar(p, p.locator(`[data-parede="${i}"] .toque`), 50, 40);
+  // onde ficaria a alça do canto
+  const q = await p.locator('#desenho .piso').boundingBox();
+  await p.mouse.move(q.x + q.width, q.y); await p.mouse.down(); await p.mouse.move(q.x + q.width - 60, q.y + 60, { steps: 5 }); await p.mouse.up();
+  await p.locator('[data-parede="1"] .toque').dispatchEvent('keydown', { key: 'Enter' });
+  assert.equal(await p.locator('#folha[open]').count(), 0);
+  await p.waitForSelector('#torrada:has-text("Está trancado")');
+  assert.deepEqual((await gravado(p))[0].cantos, antes);
+  await abaDe(p, 'Medidas');
+  await p.locator('.lados button').first().click();
+  assert.equal(await p.locator('#folha[open]').count(), 0, 'a lista de lados também está trancada');
+  await destrancar(p);
+  await p.locator('.lados button').first().click();
+  await p.waitForSelector('#folha[open]');
+  await p.getByRole('button', { name: 'Cancelar' }).click();
+  await abaDe(p, 'Planta');
+  await espera(400); // a planta se redesenha ao acertar o tamanho
+  assert.equal(await p.locator('[data-canto]').count(), 4, 'trocar de aba não tranca');
+  await foto(p, 'cadeado-aberto-360');
+  await arrastar(p, p.locator('[data-canto="2"]'), -40, 30);
+  const mexido = (await gravado(p))[0].cantos;
+  assert.notDeepEqual(mexido, antes);
+  await p.getByRole('link', { name: 'Voltar' }).click();
+  await p.locator('a', { hasText: 'Sala de estar' }).first().click();
+  await p.waitForSelector('#desenho svg');
+  assert.equal(await p.locator('[data-canto]').count(), 0, 'sair tranca');
+  assert.deepEqual((await gravado(p))[0].cantos, mexido);
+  // dá para desfazer depois de destrancar, e trancar pelo botão
+  await destrancar(p);
+  await p.getByRole('button', { name: 'Desfazer' }).click();
+  assert.deepEqual((await gravado(p))[0].cantos, antes);
+  await p.getByRole('button', { name: 'Trancar', exact: true }).click();
+  assert.equal(await p.locator('[data-canto]').count(), 0);
+  semErros(p);
+  await p.context().close();
+});
+
 await caso('paredes não se cruzam: o canto volta e o app explica', async () => {
   const p = await abrir(b, s.url);
   await criarManual(p, { largura: '4', comprimento: '3' });
+  await destrancar(p);
   const antes = (await gravado(p))[0].cantos;
   await arrastar(p, p.locator('[data-canto="2"]'), -320, 60);
   await p.waitForSelector('text=As paredes não podem se cruzar');
@@ -180,6 +227,7 @@ await caso('calibrar: tudo num passo de desfazer, abertura mantém tamanho e alt
   assert.match(await texto(p, '#torrada'), /pé-direito continua 2,60 m/);
   assert.equal(await p.locator('.etiqueta.trena').innerText().catch(() => p.locator('.etiqueta.trena').textContent()), '4,20\u00a0m');
   await foto(p, 'planta-calibrada');
+  await destrancar(p);
   // Mexer na parede da trena derruba a calibração, com aviso.
   await p.locator('[data-canto="1"]').press('Enter');
   await p.getByLabel('Para a direita').fill('4,5');
@@ -202,6 +250,7 @@ await caso('calibrar: tudo num passo de desfazer, abertura mantém tamanho e alt
 await caso('porta: colocar, arrastar pela parede e decidir quando deixa de caber', async () => {
   const p = await abrir(b, s.url);
   await criarManual(p, { largura: '4', comprimento: '3', alto: '2,6' });
+  await destrancar(p);
   await p.getByRole('button', { name: 'Porta', exact: true }).click();
   await p.locator('#folha select').selectOption('0');
   await p.getByRole('button', { name: 'Colocar porta' }).click();
@@ -245,6 +294,7 @@ await caso('porta: colocar, arrastar pela parede e decidir quando deixa de caber
 await caso('móvel: colocar, girar, avisar quando não cabe; pôr e tirar canto; endireitar', async () => {
   const p = await abrir(b, s.url);
   await criarManual(p, { largura: '2', comprimento: '4' });
+  await destrancar(p);
   await p.getByRole('button', { name: 'Móvel', exact: true }).click();
   await p.getByLabel('Largura (m)').fill('2,2');
   await p.getByLabel('Profundidade').fill('0,9');
@@ -304,6 +354,7 @@ await caso('exportar: CSV, SVG, PNG, impressão e compartilhar', async () => {
     navigator.share = async (d) => { window.compartilhado = { nome: d.files[0].name, tipo: d.files[0].type, tam: d.files[0].size, texto: d.text }; };
   }));
   await criarManual(p, { largura: '3,5', comprimento: '4,2', alto: '2,6', nome: '=Suíte & <closet>' });
+  await destrancar(p);
   // Vira estimativa: os arquivos precisam dizer isso.
   await p.locator('[data-canto="2"]').press('ArrowRight');
   await abaDe(p, 'Medidas');
@@ -418,6 +469,7 @@ await caso('projetos: criar, renomear, excluir com confirmação; cópia e resta
 await caso('falha de armazenamento aparece, a tela continua e dá para tentar de novo', async () => {
   const p = await abrir(b, s.url);
   await criarManual(p, { largura: '4', comprimento: '3' });
+  await destrancar(p);
   await p.evaluate(() => {
     window.original = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = () => { throw new DOMException('cheio', 'QuotaExceededError'); };

@@ -2,7 +2,7 @@
 // em qualquer foto vale para todas. Não mexe na tela.
 // Cada foto encaixada tem `T`, que leva o piso dela ao desenho comum; a que não encaixou fica fora das contas.
 import { ErroDeMedida } from '../nucleo/erros.js';
-import { apoiar, completar, encostar, endireitar, recortes } from '../nucleo/endireitar.js';
+import { acertarBeira, apoiar, completar, encostar, endireitar, recortes } from '../nucleo/endireitar.js';
 import { contornoDaFoto } from '../nucleo/foto.js';
 import { agruparPisos, camera, IGUAL, inverter, levar, somarPiso } from '../nucleo/juntar.js';
 import { criarVista } from '../nucleo/vista.js';
@@ -55,7 +55,7 @@ export function agrupar(t) {
   for (const g of listas) {
     const velho = antes.find((o) => !usados.has(o) && o.membros.some((m) => g.membros.some((n) => n.r === m.r)));
     if (velho) usados.add(velho);
-    Object.assign(g, { nome: velho?.nome ?? null, conta: velho?.conta ?? g.tipo === 'piso', id: velho?.id ?? null });
+    Object.assign(g, { nome: velho?.nome ?? null, conta: velho?.conta ?? g.tipo === 'piso', id: velho?.id ?? null, soVisto: velho?.soVisto ?? false });
   }
   const nomes = new Set(listas.map((g) => g.nome));
   for (const g of listas) {
@@ -104,20 +104,22 @@ export function calcular(t) {
   const vistaDe = (f) => vistas[fotos.indexOf(f)] ?? null;
   const alto = tem ? Math.exp(vistaDe(fotos.find((f) => f.T === IGUAL)).x[2]) : 1.6; // sem valor nenhum serve só para desenhar
   const metros = (q) => ({ x: q.x * alto, y: q.y * alto });
-  const noChao = (m) => m.r.pontos.map((p) => cams.get(m.foto).piso(p)).filter(Boolean).map((q) => metros(comum(m.foto, q)));
+  const pontosDe = (m, soVisto) => (soVisto && !m.r.aMao && m.r.vistos) || m.r.pontos;
+  const noChao = (m, soVisto = donoDe(t, m.r)?.soVisto) => pontosDe(m, soVisto).map((p) => cams.get(m.foto).piso(p)).filter(Boolean).map((q) => metros(comum(m.foto, q)));
   const completados = new Set();
-  const visto = (g, m) => {
-    const ps = noChao(m);
+  const visto = (g, m, soVisto) => {
+    let ps = noChao(m, soVisto);
     const { width, height } = m.foto.foto;
-    const borda = m.r.pontos.map((p) => p.x < 6 || p.y < 6 || p.x > width - 6 || p.y > height - 6);
+    const borda = pontosDe(m, soVisto).map((p) => (p.x < 6 ? 'e' : p.x > width - 6 ? 'd' : p.y < 6 ? 'c' : p.y > height - 6 ? 'b' : ''));
     if (m.r.aMao || ps.length !== borda.length) return ps;
-    const outros = t.grupos.filter((o) => o !== g && o.tipo === 'piso').flatMap((o) => o.membros).map(noChao);
+    ps = acertarBeira(ps, borda);
+    const outros = t.grupos.filter((o) => o !== g && o.tipo === 'piso').flatMap((o) => o.membros).map((o) => noChao(o));
     const inteiro = completar(ps, metros(comum(m.foto, { x: 0, y: 0 })), borda, outros);
     if (inteiro !== ps) completados.add(g);
     return inteiro;
   };
-  const cru = (g) => {
-    const partes = g.membros.map((m) => ({ m, foto: m.foto, pontos: visto(g, m) }));
+  const cru = (g, soVisto = g.soVisto) => {
+    const partes = g.membros.map((m) => ({ m, foto: m.foto, pontos: visto(g, m, soVisto) }));
     const aMao = partes.find((p) => p.m.r.aMao); // o que a pessoa acertou vale como está
     if (!aMao) return endireitar(somarPiso(partes));
     return aMao.m.r.cortada ? somarPiso(partes.map((p) => (p === aMao ? p : { ...p, pontos: endireitar(p.pontos) }))) : aMao.pontos;
@@ -126,7 +128,7 @@ export function calcular(t) {
   const contorno = (g) => {
     if (!prontos) {
       const pisos = t.grupos.filter((o) => o.tipo === 'piso');
-      const limpos = encostar(pisos.map(cru));
+      const limpos = encostar(pisos.map((o) => cru(o)));
       prontos = new Map(pisos.map((o, i) => [o, limpos[i]]));
       for (const o of t.grupos) {
         if (o.tipo !== 'canteiro') continue;
@@ -137,15 +139,24 @@ export function calcular(t) {
     }
     return prontos.get(g);
   };
+  const tamanho = (ps) => Math.abs(ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
+  const temEscondido = (g) => g.tipo === 'piso' && !g.membros.some((m) => m.r.aMao) && g.membros.some((m) => m.r.escondido);
+  const atras = new Map();
+  /** Quanto deste piso está atrás de objetos, em m². O que outra foto mostra não conta como escondido. */
+  const escondida = (g) => {
+    if (!temEscondido(g)) return 0;
+    if (!atras.has(g)) { const s = tamanho(cru(g, false)) - tamanho(cru(g, true)); atras.set(g, s > 0.05 ? s : 0); }
+    return atras.get(g);
+  };
   const regua = (m) => (m.r.tipo === 'piso' ? vistaDe(m.foto) : vistaDe(m.foto).parede(m.r.base));
   const area = (g) => {
     if (!tem) return null;
     if (g.tipo === 'parede') return regua(g.membros[0]).area(g.membros[0].r.pontos);
     const ps = contorno(g);
-    const valor = Math.abs(ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
+    const valor = tamanho(ps);
     const partes = (g.vizinho ?? g).membros.map((m) => regua(m).area(m.r.pontos)).filter(Boolean);
     const folhas = g.vizinho ? 0.05 * Math.max(...ps.map((a, i) => { const b = ps[(i + 1) % ps.length]; return Math.hypot(a.x - b.x, a.y - b.y); })) : 0; // a planta esconde a beira
-    return { valor, erro: valor * Math.min(...partes.map((p) => p.erro / p.valor)) + folhas };
+    return { valor, erro: valor * Math.min(...partes.map((p) => p.erro / p.valor)) + folhas + (g.soVisto ? 0 : 0.2 * escondida(g)) }; // o escondido foi deduzido, não visto
   };
   /** Ponto do desenho comum, em metros -> coordenadas homogêneas na foto. */
   const projetar = (f, p, z = 0) => {
@@ -167,6 +178,7 @@ export function calcular(t) {
   };
   return {
     tem, vistaDe, problema, area, contorno,
+    escondida,
     /** Um pedaço deste piso estava escondido e foi completado em linha reta. */
     completado: (g) => { contorno(g); return completados.has(g); },
     /** Só acusa uma medida quando há outra para desconfiar dela. */

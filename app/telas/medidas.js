@@ -1,5 +1,5 @@
 import { extensao, paredes, resumo } from '../../nucleo/geometria.js';
-import { NOME_DA_AREA, cm, digitado, h, m2, metros, n, num, recado, s } from '../base.js';
+import { NOME_DA_AREA, cm, digitado, h, m2, metros, n, num, recado, s, torrada } from '../base.js';
 import { faixaDaArea } from '../faixa.js';
 import { abrirFolha, campoDeMedida, linhaDeErro } from '../folha.js';
 import { abas, botaoConferir, maiorParede, topo } from './comum.js';
@@ -52,10 +52,12 @@ export function medidas(acoes) {
     oninput: (e) => { amb.observacao = e.target.value; acoes.salvar(); },
   });
   const informar = (texto) => h('button.b.dois.menor', { onclick: () => folhaPeDireito(acoes), 'aria-label': `${texto} o pé-direito` }, texto);
-  const lado = (i) => folhaLado(amb, acoes.mudar, i);
+  const trancado = acoes.trancado();
+  const lado = (i) => folhaLado(amb, acoes.mudar, i, trancado);
+  const corrigir = (i) => (trancado ? torrada('Está trancado. Toque no cadeado para ajustar.') : lado(i));
   const nota = (texto) => h('p.apoio', null, texto);
   return h('section.tela', null,
-    topo(amb.nome, '#/', acoes.exportar(), acoes.menu()),
+    topo(amb.nome, '#/', acoes.cadeado(), acoes.exportar(), acoes.menu()),
     h('div.rola.pilha', null,
       h('div.fita', null,
         h('div.conta', null, h('p.margem', null, NOME_DA_AREA[amb.tipo] ?? 'Área do piso'), h('p.valor', { id: 'area' }, n(r.area, 1), h('small', null, ' m²')),
@@ -67,8 +69,8 @@ export function medidas(acoes) {
           : nota(cal ? 'Calculada com as medidas que você digitou.' : 'Você ajustou cantos à mão: confira com a trena.'),
         amb.fecho != null && nota(`Ao fechar o cômodo, sobrou uma diferença de ${cm(amb.fecho)}.`)),
       h('div', null,
-        h('div.titulo-lista', null, h('h2', null, comodo ? 'Paredes' : 'Lados'), h('span.apoio', null, 'toque para corrigir')),
-        h('div.lados', null, paredes(amb.cantos).map((p) => h('button', { onclick: () => lado(p.i) },
+        h('div.titulo-lista', null, h('h2', null, comodo ? 'Paredes' : 'Lados'), h('span.apoio', null, trancado ? 'trancado' : 'toque para corrigir')),
+        h('div.lados', null, paredes(amb.cantos).map((p) => h('button', { onclick: () => corrigir(p.i) },
           h('small', null, `${comodo ? 'Parede' : 'Lado'} ${p.i + 1}`), ' ', h('b', null, metros(amb.trena?.parede === p.i ? amb.trena.medida : p.comprimento, cal)))))),
       amb.tipo === 'parede' ? h('dl.linhas', null,
         linha('Largura', metros(extensao(amb.cantos).largura, cal)),

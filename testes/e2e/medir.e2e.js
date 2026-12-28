@@ -1,6 +1,6 @@
 // Câmera: mira com câmera falsa do Chromium e sensor simulado; AR com dublê de WebXR.
 import assert from 'node:assert/strict';
-import { abaDe, abrir, banco, caso, chromium, espera, fim, servir } from './base.js';
+import { abaDe, abrir, banco, caso, chromium, destrancar, espera, fim, servir } from './base.js';
 import { angulosPara, dubleXR } from './dubles.js';
 
 const PRINTS = process.env.PRINTS;
@@ -425,6 +425,7 @@ await caso('AR: parede em três toques, desfazer, e o armário que cabe ou não'
   perto(a.cantos[2].x, 1.2, 0.02, 'largura'); perto(a.cantos[2].y, 2.5, 0.02, 'altura');
   await p.getByLabel('Nome').fill('Parede do quarto');
   await p.getByRole('button', { name: 'Salvar' }).click();
+  await destrancar(p);
   await p.getByRole('button', { name: 'Armário' }).click();
   await p.getByLabel('Largura (m)').fill('0,8');
   await p.getByLabel('Altura (m)').fill('2,2');
@@ -464,6 +465,7 @@ await caso('AR: garagem fecha sem pedir teto e só calcula piso', async () => {
   perto(areaDe(a.cantos), 4.8, 0.05, 'área');
   await p.getByLabel('Nome').fill('Garagem');
   await p.getByRole('button', { name: 'Salvar' }).click();
+  await destrancar(p);
   assert.equal(await p.getByRole('button', { name: 'Porta', exact: true }).count(), 0);
   await abaDe(p, 'Materiais');
   const m = await p.locator('.rola').innerText();

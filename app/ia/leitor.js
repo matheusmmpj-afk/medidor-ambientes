@@ -1,6 +1,7 @@
 // Trabalhador que lê a foto: baixa as redes na primeira vez, guarda no aparelho e roda tudo aqui.
 // Recebe os pixels e devolve o que dá para medir. A foto não sai do celular.
 import { classificar, lerFoto, proporMedidas } from '../../nucleo/cenario.js';
+import { vegetacao } from '../../nucleo/escondido.js';
 import { juntar } from '../../nucleo/juntar.js';
 import { contornar, profundidade } from './redes.js';
 
@@ -66,7 +67,9 @@ onmessage = async ({ data }) => {
     const [ver, marcar] = [await abrir('sam-ver.onnx'), await abrir('sam-marcar.onnx')];
     const { w, h, mascaras } = await contornar(ort, { ver, marcar }, { rgba: grande, largura, altura }, (p) => dizer('ler', 0.25 + 0.75 * p));
     const k = Math.max(largura, altura) / Math.max(w, h);
-    const lida = lerFoto({ w, h, mascaras, prof, focal35 });
+    const plantas = vegetacao(grande);
+    const verde = Uint8Array.from({ length: w * h }, (_, i) => plantas[Math.floor((Math.floor(i / w) + 0.5) * k) * largura + Math.floor(((i % w) + 0.5) * k)]);
+    const lida = lerFoto({ w, h, mascaras, prof, focal35, verde });
     postMessage({ pronto: lida.solucoes.length ? proporMedidas(classificar(lida)) : null, w: largura / k, h: altura / k });
   } catch (erro) { postMessage({ erro: 'leitura', detalhe: String(erro) }); }
 };

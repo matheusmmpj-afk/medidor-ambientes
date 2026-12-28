@@ -81,6 +81,12 @@ agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno
 // nucleo/endireitar.js — do contorno serrilhado ao desenho limpo, em metros
 completar(pontos, olho, borda, outros); recortes(pontos); endireitar(pontos); encostar(contornos); apoiar(paredes, contornos)
 
+// nucleo/escondido.js — o piso atrás dos objetos, em alturas de câmera
+esconder({ w, h, ponto(i), chao(i), pisos, verde }) // -> uma máscara (ou null) por piso; vegetacao(rgba) -> onde há planta
+// região de piso com parte escondida: { pontos: tudo, vistos: só o visto, escondido: contornos }; grupo.soVisto tira da conta
+
+// Cadeado: todo ambiente abre trancado e tranca ao sair (app/telas/ambiente.js). Não é gravado.
+
 // app/leitura.js, app/fila.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
 // app/base.js: somar1(valores), total das áreas já arredondadas a 1 casa, só para mostrar; app/exemplo.js: a casa inventada do início
 

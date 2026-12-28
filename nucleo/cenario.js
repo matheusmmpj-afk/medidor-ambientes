@@ -1,6 +1,8 @@
 // Entende a foto: junta contornos e profundidade para achar a posição da câmera, separar piso do que
 // está em pé e propor o que medir. Tudo em pixels da foto; metros só depois, com uma medida real.
 import { areaDoPoligono, linhasDeNivel, poligono } from './contorno.js';
+import { acertarBeira, diferenca, tracar } from './endireitar.js';
+import { esconder } from './escondido.js';
 
 const esc = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const vet = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -103,7 +105,8 @@ export function orientar(planos, linhas, focal35, alcance, piso) {
   return boas.map((k) => descer(k.t, dados, 160)).sort((a, b) => a.c - b.c);
 }
 
-export function lerFoto({ w, h, mascaras, prof, focal35 = null }) {
+/** `verde`: onde há planta, na grade w x h; sem ele, um canteiro pode passar por objeto. */
+export function lerFoto({ w, h, mascaras, prof, focal35 = null, verde = null }) {
   const L = Math.max(w, h);
   const ds = Float32Array.from(prof.dados).sort();
   const [baixo, alto] = [ds[Math.floor(ds.length * 0.01)], ds[Math.floor(ds.length * 0.9)]];
@@ -126,7 +129,7 @@ export function lerFoto({ w, h, mascaras, prof, focal35 = null }) {
     linhas.push({ a: centro(s.a), b: centro(s.b), peso: Math.min(1, t / 60) });
   }
   const planos = coisas.filter((c) => c.p.desvio < alcance * 0.03).map((c) => ({ ...c.p, peso: 3 * Math.sqrt(c.pixels / (w * h)), de: c }));
-  return { coisas, linhas, planos, alcance, solucoes: orientar(planos, linhas, focal35, alcance, baixo), L, w, h };
+  return { coisas, linhas, planos, alcance, solucoes: orientar(planos, linhas, focal35, alcance, baixo), L, w, h, prof, verde };
 }
 
 /** Separa piso, coisas em pé e o resto. */
@@ -177,6 +180,23 @@ function semPedacos(lista, parte) {
   return ficam;
 }
 
+/** Piso atrás de objetos, uma máscara (ou null) por piso. A profundidade ganha escala pelo próprio piso. */
+function escondidos({ w, h, L, prof, verde }, pisos, E, f, B) {
+  if (!pisos.length) return [];
+  const raio = (i) => [((i % w) + 0.5 - w / 2) / L, (Math.floor(i / w) + 0.5 - h / 2) / L, f];
+  const em = (v, n) => Math.min(prof.lado - 1, Math.floor(((v + 0.5) / n) * prof.lado));
+  const perto = (i) => prof.dados[em(Math.floor(i / w), h) * prof.lado + em(i % w, w)] - B; // cresce com 1/distância
+  const razoes = [];
+  pisos[0].m.logits.forEach((v, i) => { if (v > 1) razoes.push(perto(i) / -esc(E[0], raio(i))); });
+  const escala = razoes.sort((a, b) => a - b)[razoes.length >> 1];
+  const na = (q, k) => ({ x: esc(E[1], q) * k, y: esc(E[2], q) * k, z: 1 + esc(E[0], q) * k });
+  return esconder({
+    w, h, verde, pisos: pisos.map((c) => c.m.logits),
+    ponto: (i) => { const d = perto(i) / escala; return d > 0.05 ? na(raio(i), 1 / d) : null; },
+    chao: (i) => { const q = raio(i); const d = -esc(E[0], q); return d > 0.03 ? na(q, 1 / d) : null; },
+  });
+}
+
 /** Pontos em que a reta p + s·d cruza o polígono, em s crescente. */
 function cruzamentos(pol, p, d) {
   const s = [];
@@ -206,9 +226,51 @@ function patamar(lista, minimo) {
  * O que dá para medir na foto. Pontos voltam em pixels da grade (w x h).
  * { orientacao: [inc, giro, ln foco em lados da foto], rumo, linhas, regioes: [{ tipo, pontos, comprimentos }],
  *   vaos: [{ tipo: 'altura' | 'piso' | 'parede', a, b, valor, regiao, base? }] }; valor em alturas da
- * câmera. `base` são dois pontos da parede rentes ao piso (regiões de parede também têm).
+ * câmera. Piso com um pedaço atrás de objetos traz `pontos` já com ele, `vistos` sem ele e `escondido`, os
+ * contornos do pedaço. `base` são dois pontos da parede rentes ao piso (regiões de parede também têm).
  */
 export function proporMedidas(r) {
+  const p = propor(r);
+  const rumo = melhorRumo(p.regioes.filter((q) => q.tipo === 'piso'), r);
+  if (rumo === null) return p;
+  r.solucoes[0].t = r.solucoes[0].t.map((v, i) => (i === 2 ? rumo : v));
+  return propor(classificar(r));
+}
+
+/**
+ * De perto as linhas da foto confundem para que lado as paredes estão. O rumo certo é o que deixa o piso desenhado no
+ * esquadro mais parecido com o que se viu, e com menos cantos. Devolve null quando o que já se tem serve.
+ */
+function melhorRumo(pisos, { solucoes, w, h, L }) {
+  const { t } = solucoes[0];
+  const nota = (graus) => {
+    const E = eixos([t[0], t[1], graus * GRAU]);
+    let [fora, total, cantos] = [0, 0, 0];
+    for (const { pontos } of pisos) {
+      const borda = pontos.map((p) => (p.x < 2 ? 'e' : p.x > w - 2 ? 'd' : p.y < 2 ? 'c' : p.y > h - 2 ? 'b' : ''));
+      const ps = acertarBeira(pontos.map((p) => {
+        const q = [(p.x - w / 2) / L, (p.y - h / 2) / L, Math.exp(t[3])];
+        const k = -1.5 / esc(E[0], q); // uns metros: câmera na altura do peito
+        return { x: esc(E[1], q) * k, y: esc(E[2], q) * k };
+      }), borda);
+      const limpo = tracar(ps);
+      fora += diferenca(limpo, ps); total += areaDoPoligono(ps); cantos += limpo.length;
+    }
+    return fora / total + 0.01 * cantos;
+  };
+  if (!pisos.length) return null;
+  const atual = t[2] / GRAU;
+  const de = nota(atual);
+  let melhor = { graus: atual, nota: de };
+  const tentar = (graus) => { const n = nota(graus); if (n < melhor.nota) melhor = { graus, nota: n }; };
+  for (let g = 3; g < 90; g += 3) tentar(atual + g);
+  const perto = melhor.graus;
+  for (const d of [-2, -1, 1, 2]) tentar(perto + d);
+  const giro = Math.abs(((melhor.graus - atual + 45) % 90) - 45);
+  return giro > 5 && melhor.nota < de - 0.02 ? melhor.graus * GRAU : null;
+}
+
+function propor(r) {
   const { w, h, L } = r;
   const { t } = r.solucoes[0];
   const E = eixos(t);
@@ -234,6 +296,13 @@ export function proporMedidas(r) {
     }
     return cordas.length > 5 ? patamar(cordas, 0.2) : null;
   }).filter(Boolean);
+  const comEscondido = (c, mais) => {
+    if (!mais) return {};
+    const maior = (m) => poligono(linhasDeNivel(m, w, h).sort((a, b) => areaDoPoligono(b) - areaDoPoligono(a))[0], 1.6)?.pontos;
+    const pontos = maior(c.m.logits.map((v, i) => (mais[i] ? Math.max(v, 2) : v)));
+    const escondido = linhasDeNivel(Float32Array.from(mais, (v) => (v ? 1 : -1)), w, h).filter((l) => areaDoPoligono(l) > 12);
+    return pontos && escondido.length && !pontos.map(chao).includes(null) ? { pontos, vistos: c.pol.pontos, escondido } : {};
+  };
   const noPiso = (p) => pisos.some((c) => {
     for (const [dx, dy] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]]) {
       const [x, y] = [Math.floor(p.x + dx), Math.floor(p.y + dy)];
@@ -243,10 +312,11 @@ export function proporMedidas(r) {
   });
   const regioes = [];
   const vaos = [];
+  const tapados = escondidos(r, pisos, E, f, t[4]);
   for (const c of pisos) {
     const P = c.pol.pontos.map(chao);
     if (P.includes(null)) continue;
-    const i = regioes.push({ tipo: 'piso', pontos: c.pol.pontos, pixels: c.pixels }) - 1;
+    const i = regioes.push({ tipo: 'piso', pontos: c.pol.pontos, pixels: c.pixels, ...comEscondido(c, tapados[pisos.indexOf(c)]) }) - 1;
     const planta = P.map((q) => ({ x: esc(q, E[1]), y: esc(q, E[2]) }));
     const volta = (q) => foto(E[1].map((v, k) => v * q.x + E[2][k] * q.y - E[0][k]));
     atravessar(planta, volta).forEach((p) => vaos.push({ tipo: 'piso', regiao: i, peso: c.pixels, ...p }));

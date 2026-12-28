@@ -1,4 +1,5 @@
 // Leitura das fotos: conversa com o trabalhador e passa o resultado para pixels da foto.
+import { vegetacao } from '../nucleo/escondido.js';
 import { h } from './base.js';
 
 const MAX_VAOS = 12;
@@ -34,8 +35,7 @@ export function ler(f, avisar) {
   const luz = new Uint8Array(largura * altura); // para encaixar uma foto na outra
   for (let i = 0; i < luz.length; i++) luz[i] = grande[i * 4] * 0.3 + grande[i * 4 + 1] * 0.6 + grande[i * 4 + 2] * 0.1;
   // Vegetação: bem mais verde que o resto. Serve para achar canteiros.
-  const verde = new Uint8Array(largura * altura);
-  for (let i = 0; i < verde.length; i++) { const [r, g, b] = [grande[i * 4], grande[i * 4 + 1], grande[i * 4 + 2]]; verde[i] = 2 * g - r - b > 0.07 * (r + g + b + 30) ? 1 : 0; }
+  const verde = vegetacao(grande);
   Object.assign(f, { luz, verde, k, largura, altura });
   f.leitor.postMessage({ grande, largura, altura, quadrada, focal35: f.focal35 }, [grande.buffer, quadrada.buffer]);
 }
@@ -63,7 +63,7 @@ function receber(f, { pronto, w, h: alto }) {
   f.t = f.lida;
   f.linhas = pronto.linhas;
   f.regioes = pronto.regioes.map((r) => ({
-    tipo: r.tipo, pontos: r.pontos.map(p), base: base(r.base),
+    tipo: r.tipo, pontos: r.pontos.map(p), base: base(r.base), vistos: r.vistos?.map(p), escondido: r.escondido?.map((l) => l.map(p)),
     cortada: r.pontos.some((q) => q.x < 1.5 || q.y < 1.5 || q.x > w - 1.5 || q.y > alto - 1.5),
   }));
   f.vaos = pronto.vaos.slice(0, MAX_VAOS).map((v) => ({ tipo: v.tipo, regiao: f.regioes[v.regiao], a: p(v.a), b: p(v.b), base: base(v.base), valor: null }));

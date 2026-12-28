@@ -94,6 +94,22 @@ export function completar(ps, olho, borda = [], outros = []) {
   return mudou ? saida : ps;
 }
 
+/**
+ * A beira da foto corta o piso torto, mas não é um lado dele: vira reta no esquadro, com a mesma área.
+ * `borda[i]`: em que beira da foto está o ponto i, ou vazio.
+ */
+export function acertarBeira(ps, borda) {
+  const novos = ps.map((p) => ({ ...p }));
+  ps.forEach((a, i) => {
+    const j = (i + 1) % ps.length;
+    const [dx, dy] = [Math.abs(ps[j].x - a.x), Math.abs(ps[j].y - a.y)];
+    if (!borda[i] || borda[i] !== borda[j] || Math.min(dx, dy) > 0.5 * Math.max(dx, dy)) return;
+    const eixo = dx > dy ? 'y' : 'x';
+    novos[i][eixo] = novos[j][eixo] = (a[eixo] + ps[j][eixo]) / 2;
+  });
+  return novos;
+}
+
 /** Retângulos que faltam num contorno limpo, nas quinas para dentro: onde pode haver um canteiro. */
 export function recortes(ps) {
   const volta = Math.sign(ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0));
@@ -118,13 +134,9 @@ export function diferenca(a, b) {
   return n * m * m;
 }
 
-/**
- * Devolve os cantos do desenho limpo. Recuos e pontas pequenos somem; os grandes ficam.
- * Lugar que não é de esquadro volta como veio.
- */
-export function endireitar(ps) {
+/** O desenho com todos os lados no esquadro, pareça ou não com o que se viu. Recuos e pontas pequenos somem. */
+export function tracar(ps) {
   const total = areaDoPoligono(ps);
-  if (ps.length < 4 || total < 0.3) return ps;
   const largo = Math.min(0.3, Math.sqrt(total) * 0.08);
   let g = malha(ps, 3 * largo);
   const r = Math.max(1, Math.round(largo / g.m));
@@ -149,8 +161,19 @@ export function endireitar(ps) {
     resto.splice(onde, 0, junto);
     l.splice(0, n, ...resto);
   }
-  const limpo = cantos(l);
-  return limpo.length >= 4 && diferenca(limpo, ps) < 0.16 * total ? limpo : ps;
+  return cantos(l);
+}
+/**
+ * Devolve os cantos do desenho limpo. Recuos e pontas pequenos somem; os grandes ficam.
+ * Lugar que não é de esquadro volta como veio.
+ */
+export function endireitar(ps) {
+  const total = areaDoPoligono(ps);
+  if (ps.length < 4 || total < 0.3) return ps;
+  const limpo = tracar(ps);
+  // Uns 6 cm de tremida em volta não são forma: num piso pequeno já passam de 16% da área.
+  const volta = limpo.reduce((s, a, i) => { const b = limpo[(i + 1) % limpo.length]; return s + Math.abs(a.x - b.x) + Math.abs(a.y - b.y); }, 0);
+  return limpo.length >= 4 && diferenca(limpo, ps) < Math.max(0.16 * total, 0.06 * volta) ? limpo : ps;
 }
 
 /** Lados de um contorno limpo, com o eixo em que são paralelos (null se tortos). */

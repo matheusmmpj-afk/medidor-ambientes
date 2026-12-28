@@ -26,21 +26,31 @@ export function planta(acoes) {
   const faixa = h('div.fita.baixa', { id: 'faixa' });
   const desf = botaoIcone('desf', 'Desfazer', acoes.desfazer);
   const ferramenta = (icone, texto, fazer) => h('button', { onclick: fazer }, ic(icone), texto);
+  const trancado = acoes.trancado;
+  const cadeado = h('span.cadeado');
+  const ferramentas = h('div.ferr');
   const tela = h('section.tela', null,
-    topo(amb.nome, '#/', desf, acoes.exportar(), acoes.menu()),
+    topo(amb.nome, '#/', desf, cadeado, acoes.exportar(), acoes.menu()),
     desenho,
-    h('div.ferr', null,
-      frente ? [
+    ferramentas,
+    faixa,
+    abas(amb.id, 'planta', amb.tipo));
+  /** Trancado, o desenho só se olha: sem alças, sem ferramentas e sem desfazer. */
+  function porCadeado() {
+    const foco = cadeado.contains(document.activeElement) || ferramentas.contains(document.activeElement);
+    cadeado.replaceChildren(acoes.cadeado());
+    desf.hidden = trancado();
+    ferramentas.replaceChildren(...(trancado() ? [ferramenta('cadeado', 'Destrancar para ajustar', () => acoes.trancar(false))] : [
+      ...(frente ? [
         ferramenta('movel', 'Armário', () => folhaMovel(null)),
         ferramenta('janela', 'Obstáculo', () => folhaMovel(null, { nome: 'Janela', l: 1.2, p: 1.2, y: 1 })),
       ] : [
-        comParede && ferramenta('porta', 'Porta', () => folhaAbertura(null, 'porta')),
-        comParede && ferramenta('janela', 'Janela', () => folhaAbertura(null, 'janela')),
+        ...(comParede ? [ferramenta('porta', 'Porta', () => folhaAbertura(null, 'porta')), ferramenta('janela', 'Janela', () => folhaAbertura(null, 'janela'))] : []),
         ferramenta('movel', 'Móvel', () => folhaMovel(null)),
-      ],
-      ferramenta('esq', 'Endireitar', folhaEndireitar)),
-    faixa,
-    abas(amb.id, 'planta', amb.tipo));
+      ]),
+      ferramenta('esq', 'Endireitar', folhaEndireitar)]));
+    if (foco) cadeado.firstChild.focus({ preventScroll: true });
+  }
 
   // ---------- desenho ----------
   const px = (p) => [esc.ox + p.x * esc.k, esc.oy - p.y * esc.k];
@@ -148,9 +158,10 @@ export function planta(acoes) {
     }
 
     // Cantos por cima de tudo
-    pc.forEach((p, i) => partes.push(s('g.canto', { 'data-canto': i, tabindex: '0', role: 'button', 'aria-label': `Canto ${i + 1}. Setas movem 1 centímetro; Enter abre as opções` },
+    if (!trancado()) pc.forEach((p, i) => partes.push(s('g.canto', { 'data-canto': i, tabindex: '0', role: 'button', 'aria-label': `Canto ${i + 1}. Setas movem 1 centímetro; Enter abre as opções` },
       s('circle.toque-canto', { cx: p[0], cy: p[1], r: 23 }), s('circle.alca', { cx: p[0], cy: p[1], r: 8 }))));
 
+    if (trancado()) for (const g of partes) if (g.hasAttribute('tabindex') && g.dataset.movel == null) { g.removeAttribute('tabindex'); g.setAttribute('role', 'img'); g.setAttribute('aria-label', g.getAttribute('aria-label').split('. ')[0]); }
     if (legenda.length) partes.push(s('text.legenda-cotas', { x: W / 2, y: H - 14 }, legenda.join(' · ')));
     const foco = document.activeElement?.closest?.('#desenho [tabindex]');
     const chave = foco && ['canto', 'parede', 'movel', 'abertura'].find((c) => c in foco.dataset);
@@ -168,14 +179,14 @@ export function planta(acoes) {
     if (m) {
       faixa.replaceChildren(
         h('p.escolhido', null, h('b', null, m.nome), ` ${n(m.largura)} × ${n(m.profundidade)}${NBSP}m`, frente && h('br'), frente && sobras(m)),
-        ...(frente ? [] : [h('button.b.dois', { onclick: () => girar(m.id) }, ic('gira'), 'Girar')]),
-        h('button.b.dois', { onclick: () => folhaMovel(m) }, 'Editar'));
+        ...(frente || trancado() ? [] : [h('button.b.dois', { onclick: () => girar(m.id) }, ic('gira'), 'Girar')]),
+        ...(trancado() ? [] : [h('button.b.dois', { onclick: () => folhaMovel(m) }, 'Editar')]));
       return;
     }
     const frase = amb.trena ? `Escala conferida: ${metros(amb.trena.medida, true)} na trena`
       : amb.calibrado ? (amb.metodo === 'manual' ? 'Medidas digitadas' : 'Escala conferida com a trena') : 'Estimativa, confira com a trena';
     faixa.replaceChildren(valorDaFita(n(area(amb.cantos), 1), 'm²', frase),
-      ...(amb.calibrado ? [] : [botaoConferir(() => folhaParede(maiorParede(amb)))]));
+      ...(amb.calibrado ? [] : [botaoConferir(() => folhaLado(amb, mudar, maiorParede(amb), trancado()))]));
   }
 
   /** Quanto sobra em volta do armário. Negativo é o quanto falta. */
@@ -205,6 +216,7 @@ export function planta(acoes) {
   };
 
   function abrirAlvo(alvo) {
+    if (trancado()) { torrada('Está trancado. Toque no cadeado para ajustar.'); return; }
     if (alvo.tipo === 'canto') folhaCanto(alvo.i);
     else if (alvo.tipo === 'parede') folhaParede(alvo.i);
     else if (alvo.tipo === 'abertura') folhaAbertura(amb.aberturas.find((x) => x.id === alvo.id));
@@ -253,7 +265,7 @@ export function planta(acoes) {
   });
 
   desenho.addEventListener('pointermove', (e) => {
-    if (!gesto || e.pointerId !== gesto.dedo || gesto.alvo.tipo === 'parede') return;
+    if (!gesto || e.pointerId !== gesto.dedo || gesto.alvo.tipo === 'parede' || trancado()) return;
     if (!gesto.arrastando && Math.hypot(e.clientX - gesto.x, e.clientY - gesto.y) < ARRASTO) return;
     gesto.arrastando = true;
     const novo = copiar(amb);
@@ -298,7 +310,7 @@ export function planta(acoes) {
       return;
     }
     const d = SETAS[e.key];
-    if (!d || alvo.tipo === 'parede') return;
+    if (!d || alvo.tipo === 'parede' || trancado()) return;
     e.preventDefault();
     const de = alvo.tipo === 'canto' ? amb.cantos[alvo.i]
       : alvo.tipo === 'movel' ? amb.moveis.find((m) => m.id === alvo.id) : amb.aberturas.find((x) => x.id === alvo.id).posicao;
@@ -497,6 +509,7 @@ export function planta(acoes) {
 
   // ---------- ciclo ----------
   function atualizar() {
+    porCadeado();
     if (!amb.moveis.some((m) => m.id === escolhido)) escolhido = null;
     desf.setAttribute('aria-disabled', String(!acoes.temHistorico()));
     $('h1', tela).textContent = amb.nome;
@@ -511,9 +524,9 @@ export function planta(acoes) {
   return tela;
 }
 
-/** Um lado: conferir com a trena, mudar só ele ou pôr um canto no meio. Serve à planta e à lista de Medidas. */
-export function folhaLado(amb, mudar, i) {
-  folhaConferir(amb, i, mudar, {
+/** Um lado: conferir com a trena e, sem `soConferir`, mudar só ele ou pôr um canto no meio. Serve à planta e à lista de Medidas. */
+export function folhaLado(amb, mudar, i, soConferir = false) {
+  folhaConferir(amb, i, mudar, soConferir ? {} : {
     extras: (fechar, entrada, erro) => {
       const dividir = h('button.b.txt', { onclick: () => {
         fechar();

@@ -92,6 +92,9 @@ export async function criarManual(p, { largura, comprimento, alto, recorte, nome
   await p.waitForSelector('#folha:not([open])', { state: 'attached' });
 }
 
+/** O ambiente abre trancado: para mexer no desenho é preciso destrancar. */
+export const destrancar = (p) => p.locator('.topo').getByRole('button', { name: 'Destrancar para ajustar' }).click();
+
 /** Tudo que está gravado no banco, lido pelo próprio núcleo. */
 export const banco = (p) => p.evaluate(async () => JSON.parse(await (await import(`${location.pathname}nucleo/dados.js`)).exportarCopia()));
 export const abaDe = async (p, nome) => { await p.locator('.abas a', { hasText: nome }).click(); await p.waitForSelector(`.abas [aria-current]:has-text("${nome}")`); };
