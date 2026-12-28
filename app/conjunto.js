@@ -1,9 +1,10 @@
-// O lugar visto por uma ou duas fotos: áreas que são a mesma coisa viram uma só, e um valor digitado
-// em qualquer foto vale para as duas. Não mexe na tela.
+// O lugar visto por uma ou várias fotos: áreas que são a mesma coisa viram uma só, e um valor digitado
+// em qualquer foto vale para todas. Não mexe na tela.
+// Cada foto encaixada tem `T`, que leva o piso dela ao desenho comum; a que não encaixou fica fora das contas.
 import { ErroDeMedida } from '../nucleo/erros.js';
 import { apoiar, completar, encostar, endireitar, recortes } from '../nucleo/endireitar.js';
 import { contornoDaFoto } from '../nucleo/foto.js';
-import { agruparPisos, camera, inverter, levar, somarPiso } from '../nucleo/juntar.js';
+import { agruparPisos, camera, IGUAL, inverter, levar, somarPiso } from '../nucleo/juntar.js';
 import { criarVista } from '../nucleo/vista.js';
 
 export const sabidas = (f) => f.vaos.filter((v) => v.valor);
@@ -12,8 +13,8 @@ const camDe = (f, vista) => {
   const L = Math.max(f.foto.width, f.foto.height);
   return camera(vista ? [vista.x[0], vista.x[1], f.t[2], vista.x[3] - Math.log(L)] : f.t, dela(f));
 };
-/** Desenho comum: o piso da primeira foto. A segunda chega nele pelo encaixe. */
-const comum = (t, i, q) => (i === 0 ? q : levar(t.junta.T, q));
+export const encaixadas = (t) => t.fotos.filter((f) => f.T);
+const comum = (f, q) => (f.T === IGUAL ? q : levar(f.T, q));
 
 function dentro(p, ps) {
   let d = false;
@@ -25,14 +26,17 @@ function dentro(p, ps) {
 /** Refaz os grupos a partir das fotos, guardando nome e escolha do que já existia. */
 export function agrupar(t) {
   const antes = t.grupos ?? [];
-  const fotos = t.junta ? t.fotos : t.fotos.slice(0, 1);
-  const cams = fotos.map((f) => camDe(f));
+  const fotos = encaixadas(t);
+  if (!fotos.length) { t.grupos = []; return; }
   const pisos = [];
   const paredes = [];
-  fotos.forEach((f, foto) => f.regioes.forEach((r) => {
-    if (r.tipo === 'piso') pisos.push({ foto, r, pontos: r.pontos.map((p) => cams[foto].piso(p)).filter(Boolean).map((q) => comum(t, foto, q)) });
-    if (r.tipo === 'parede') paredes.push({ foto, r, a: comum(t, foto, cams[foto].piso(r.base.a)), b: comum(t, foto, cams[foto].piso(r.base.b)) });
-  }));
+  for (const foto of fotos) {
+    const cam = camDe(foto);
+    for (const r of foto.regioes) {
+      if (r.tipo === 'piso') pisos.push({ foto, r, pontos: r.pontos.map((p) => cam.piso(p)).filter(Boolean).map((q) => comum(foto, q)) });
+      if (r.tipo === 'parede') paredes.push({ foto, r, a: comum(foto, cam.piso(r.base.a)), b: comum(foto, cam.piso(r.base.b)) });
+    }
+  }
   const listas = agruparPisos(pisos).map((g) => ({ tipo: 'piso', membros: g.map((i) => ({ foto: pisos[i].foto, r: pisos[i].r })) }));
   const tam = (p) => Math.hypot(p.b.x - p.a.x, p.b.y - p.a.y);
   const juntas = [];
@@ -75,9 +79,9 @@ export function agrupar(t) {
 export const donoDe = (t, r) => t.grupos.find((g) => g.membros.some((m) => m.r === r)) ?? null;
 
 // ---------- contas ----------
-/** Devolve { vistas, problema, area(g), contorno(g), combina(f, v), gravavel(g), naFoto(f, g), cena() }. Sem nenhum valor, vistas é [null, null]. */
+/** Precisa de uma foto encaixada. Devolve { tem (há valor digitado), vistaDe(f), problema, area(g), contorno(g), combina(f, v), gravavel(g), naFoto(f, g), cena() }. */
 export function calcular(t) {
-  const fotos = t.junta ? t.fotos : t.fotos.slice(0, 1);
+  const fotos = encaixadas(t);
   const vistas = fotos.map(() => null);
   let problema = '';
   const criar = (f, escalas = []) => {
@@ -87,10 +91,8 @@ export function calcular(t) {
   try {
     const sos = fotos.map((f) => (sabidas(f).length ? criar(f) : null));
     fotos.forEach((f, i) => {
-      const outra = sos[1 - i];
-      if (!outra) { vistas[i] = sos[i]; return; }
-      const razao = i === 0 ? 1 / t.junta.T.escala : t.junta.T.escala;
-      vistas[i] = criar(f, [{ altura: Math.exp(outra.x[2]) * razao, folga: 0.015 }]);
+      const outras = sos.flatMap((v, j) => (v && j !== i ? [{ altura: (Math.exp(v.x[2]) * f.T.escala) / fotos[j].T.escala, folga: 0.015 }] : []));
+      vistas[i] = outras.length ? criar(f, outras) : sos[i];
     });
   } catch (erro) {
     if (!(erro instanceof ErroDeMedida)) throw erro;
@@ -98,18 +100,19 @@ export function calcular(t) {
     problema = erro.message;
   }
   const tem = Boolean(vistas[0]);
-  const cams = fotos.map((f, i) => camDe(f, vistas[i]));
-  const alto = tem ? Math.exp(vistas[0].x[2]) : 1.6; // sem valor nenhum serve só para desenhar
+  const cams = new Map(fotos.map((f, i) => [f, camDe(f, vistas[i])]));
+  const vistaDe = (f) => vistas[fotos.indexOf(f)] ?? null;
+  const alto = tem ? Math.exp(vistaDe(fotos.find((f) => f.T === IGUAL)).x[2]) : 1.6; // sem valor nenhum serve só para desenhar
   const metros = (q) => ({ x: q.x * alto, y: q.y * alto });
-  const noChao = (m) => m.r.pontos.map((p) => cams[m.foto].piso(p)).filter(Boolean).map((q) => metros(comum(t, m.foto, q)));
+  const noChao = (m) => m.r.pontos.map((p) => cams.get(m.foto).piso(p)).filter(Boolean).map((q) => metros(comum(m.foto, q)));
   const completados = new Set();
   const visto = (g, m) => {
     const ps = noChao(m);
-    const { width, height } = fotos[m.foto].foto;
+    const { width, height } = m.foto.foto;
     const borda = m.r.pontos.map((p) => p.x < 6 || p.y < 6 || p.x > width - 6 || p.y > height - 6);
     if (m.r.aMao || ps.length !== borda.length) return ps;
     const outros = t.grupos.filter((o) => o !== g && o.tipo === 'piso').flatMap((o) => o.membros).map(noChao);
-    const inteiro = completar(ps, metros(comum(t, m.foto, { x: 0, y: 0 })), borda, outros);
+    const inteiro = completar(ps, metros(comum(m.foto, { x: 0, y: 0 })), borda, outros);
     if (inteiro !== ps) completados.add(g);
     return inteiro;
   };
@@ -134,7 +137,7 @@ export function calcular(t) {
     }
     return prontos.get(g);
   };
-  const regua = (m) => (m.r.tipo === 'piso' ? vistas[m.foto] : vistas[m.foto].parede(m.r.base));
+  const regua = (m) => (m.r.tipo === 'piso' ? vistaDe(m.foto) : vistaDe(m.foto).parede(m.r.base));
   const area = (g) => {
     if (!tem) return null;
     if (g.tipo === 'parede') return regua(g.membros[0]).area(g.membros[0].r.pontos);
@@ -144,19 +147,18 @@ export function calcular(t) {
     const folhas = g.vizinho ? 0.05 * Math.max(...ps.map((a, i) => { const b = ps[(i + 1) % ps.length]; return Math.hypot(a.x - b.x, a.y - b.y); })) : 0; // a planta esconde a beira
     return { valor, erro: valor * Math.min(...partes.map((p) => p.erro / p.valor)) + folhas };
   };
-  /** Ponto do desenho comum, em metros -> coordenadas homogêneas na foto `i`. */
-  const projetar = (i, p, z = 0) => {
-    const V = i === 1 && inverter(t.junta.T);
+  /** Ponto do desenho comum, em metros -> coordenadas homogêneas na foto. */
+  const projetar = (f, p, z = 0) => {
+    const V = f.T !== IGUAL && inverter(f.T);
     const q = { x: p.x / alto, y: p.y / alto };
     const k = V ? levar(V, q) : q;
-    return cams[i].projetar(k.x, k.y, (z / alto) * (V ? V.escala : 1));
+    return cams.get(f).projetar(k.x, k.y, (z / alto) * (V ? V.escala : 1));
   };
   /** Parte do retângulo em que a foto mostra planta. */
-  const mato = (i, [a, b, , d]) => {
-    const f = fotos[i];
+  const mato = (f, [a, b, , d]) => {
     let [n, verdes] = [0, 0];
     for (let u = 0.05; f.verde && u < 1; u += 0.1) for (let v = 0.05; v < 1; v += 0.1) {
-      const [x, y, w] = projetar(i, { x: a.x + (b.x - a.x) * u + (d.x - a.x) * v, y: a.y + (b.y - a.y) * u + (d.y - a.y) * v }, 0.2);
+      const [x, y, w] = projetar(f, { x: a.x + (b.x - a.x) * u + (d.x - a.x) * v, y: a.y + (b.y - a.y) * u + (d.y - a.y) * v }, 0.2);
       if (w <= 0 || x < 0 || y < 0 || x >= w || y >= w) continue;
       n += 1;
       verdes += f.verde[Math.floor((y / w) * f.altura) * f.largura + Math.floor((x / w) * f.largura)];
@@ -164,13 +166,13 @@ export function calcular(t) {
     return n < 25 ? 0 : verdes / n;
   };
   return {
-    vistas, problema, area, contorno,
+    tem, vistaDe, problema, area, contorno,
     /** Um pedaço deste piso estava escondido e foi completado em linha reta. */
     completado: (g) => { contorno(g); return completados.has(g); },
     /** Só acusa uma medida quando há outra para desconfiar dela. */
     combina(f, v) {
       const i = sabidas(f).indexOf(v);
-      return i < 0 || !tem || vistas[fotos.indexOf(f)].medidas[i].combina;
+      return i < 0 || !tem || vistaDe(f).medidas[i].combina;
     },
     /** Contorno em metros, pronto para gravar: { cantos, margem }. */
     gravavel(g) {
@@ -181,8 +183,7 @@ export function calcular(t) {
     },
     /** O contorno limpo do piso, em pixels da foto, cortado no quadro dela. */
     naFoto(f, g) {
-      const i = fotos.indexOf(f);
-      let ps = contorno(g).map((p) => projetar(i, p));
+      let ps = contorno(g).map((p) => projetar(f, p));
       // Corta antes de dividir: o que está atrás da câmera não tem lugar na foto.
       for (const folga of [(p) => p[2] - 1e-3, (p) => p[0], (p) => p[2] - p[0], (p) => p[1], (p) => p[2] - p[1]]) {
         ps = ps.flatMap((a, k) => {
@@ -199,17 +200,17 @@ export function calcular(t) {
       const pisos = t.grupos.filter((g) => g.tipo === 'piso');
       return pisos.flatMap((g) => recortes(contorno(g)).filter(({ pontos: ps, meio }) => {
         const [l, c] = [Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y), Math.hypot(ps[1].x - ps[2].x, ps[1].y - ps[2].y)];
-        return Math.min(l, c) > 0.15 && l * c > 0.25 && !pisos.some((o) => o !== g && dentro(meio, contorno(o))) && fotos.some((_, i) => mato(i, ps) > 0.3);
+        return Math.min(l, c) > 0.15 && l * c > 0.25 && !pisos.some((o) => o !== g && dentro(meio, contorno(o))) && fotos.some((f) => mato(f, ps) > 0.3);
       }).map(({ pontos: ps, meio }) => ({ vizinho: g, meio: { x: meio.x / alto, y: meio.y / alto }, pontos: ps.map((p) => ({ x: p.x / alto, y: p.y / alto })) })));
     },
     /** Tudo em metros no mesmo desenho, para a vista em 3D: { pisos: [{ g, pontos }], paredes: [{ a, b, alto, dentro }] }. */
     cena() {
       const pisos = t.grupos.filter((g) => g.tipo !== 'parede').map((g) => ({ g, pontos: contorno(g) }));
       const vistasNaFoto = t.grupos.filter((g) => g.tipo === 'parede').flatMap((g) => g.membros).map((m) => {
-        const [A, B] = [cams[m.foto].piso(m.r.base.a), cams[m.foto].piso(m.r.base.b)];
-        const k = m.foto === 0 ? alto : alto * t.junta.T.escala;
-        const zs = m.r.pontos.map((p) => cams[m.foto].parede(A, B, p)?.z ?? 0);
-        const [a, b] = [A, B].map((q) => metros(comum(t, m.foto, q)));
+        const [A, B] = [m.r.base.a, m.r.base.b].map((p) => cams.get(m.foto).piso(p));
+        const k = alto * m.foto.T.escala;
+        const zs = m.r.pontos.map((p) => cams.get(m.foto).parede(A, B, p)?.z ?? 0);
+        const [a, b] = [A, B].map((q) => metros(comum(m.foto, q)));
         return { a, b, alto: Math.max(...zs) * k };
       }).filter((p) => p.alto > 0.3);
       const todos = pisos.flatMap((p) => p.pontos);

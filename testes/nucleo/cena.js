@@ -1,8 +1,8 @@
 // Garagem calculada, no formato que as redes devolvem: máscaras e profundidade de tamanho conhecido.
 // Portão no fundo, muro com janela à direita, calçada à esquerda e concreto no meio. Metros, z para cima.
 export const FOTO = { largura: 1500, altura: 2000, foco: 750 };
-/** Duas posições: da frente, e do fundo olhando de volta, mais baixa. */
-export const CAMERAS = [{ inc: 0.75, giro: 0.35, de: [2.2, -0.6, 2.3], rumo: 0 }, { inc: 0.8, giro: -0.12, de: [2.6, 4.9, 1.7], rumo: Math.PI }];
+/** Três posições: da frente; do fundo olhando de volta, mais baixa; e da frente, do outro canto, mais alta. */
+export const CAMERAS = [{ inc: 0.75, giro: 0.35, de: [2.2, -0.6, 2.3], rumo: 0 }, { inc: 0.8, giro: -0.12, de: [2.6, 4.9, 1.7], rumo: Math.PI }, { inc: 0.85, giro: 0.1, de: [3.2, -0.3, 2], rumo: 0 }];
 const K = 256 / 2000;
 const [w, h] = [192, 256];
 

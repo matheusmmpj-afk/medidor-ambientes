@@ -81,26 +81,40 @@ function tapete(f, cam, n, volta) {
 // ---------- correlação por Fourier ----------
 const COS = Float64Array.from({ length: M / 2 }, (_, k) => Math.cos((2 * Math.PI * k) / M));
 const SEN = Float64Array.from({ length: M / 2 }, (_, k) => Math.sin((2 * Math.PI * k) / M));
-function fft(re, im, ini, salto, inv) {
-  for (let i = 1, j = 0; i < M; i++) {
-    let b = M >> 1;
-    for (; j & b; b >>= 1) j ^= b;
-    j ^= b;
-    if (i < j) { const [p, q] = [ini + i * salto, ini + j * salto]; let t = re[p]; re[p] = re[q]; re[q] = t; t = im[p]; im[p] = im[q]; im[q] = t; }
+const TROCA = Uint16Array.from({ length: M }, (_, i) => { let r = 0; for (let b = 1; b < M; b <<= 1) r = (r << 1) | (i & b ? 1 : 0); return r; });
+function trocar(v, p, q) { const t = v[p]; v[p] = v[q]; v[q] = t; }
+/** Transformada das linhas (`ao` = 1, `entre` = M) ou das colunas (o contrário), só das `quantas` primeiras. */
+function fftDe(re, im, inv, colunas, quantas) {
+  // Nas colunas, cada passo anda pela linha inteira antes de descer: na ordem da memória é bem mais rápido.
+  const [ao, entre] = colunas ? [M, 1] : [1, M];
+  for (let i = 0; i < M; i++) {
+    const j = TROCA[i];
+    if (i < j) for (let c = 0; c < quantas; c++) { const [p, q] = [i * ao + c * entre, j * ao + c * entre]; trocar(re, p, q); trocar(im, p, q); }
   }
   for (let t = 2; t <= M; t <<= 1) {
-    const [m, passo] = [t >> 1, M / t];
-    for (let i = 0; i < M; i += t) for (let k = 0; k < m; k++) {
-      const [c, s] = [COS[k * passo], inv ? SEN[k * passo] : -SEN[k * passo]];
-      const [p, q] = [ini + (i + k) * salto, ini + (i + k + m) * salto];
-      const [a, b] = [re[q] * c - im[q] * s, re[q] * s + im[q] * c];
-      re[q] = re[p] - a; im[q] = im[p] - b; re[p] += a; im[p] += b;
-    }
+    const m = t >> 1;
+    const passo = M / t;
+    const bloco = (ini, fim) => {
+      for (let i = 0; i < M; i += t) for (let k = 0; k < m; k++) {
+        const c = COS[k * passo];
+        const s = inv ? SEN[k * passo] : -SEN[k * passo];
+        let p = (i + k) * ao + ini * entre;
+        let q = (i + k + m) * ao + ini * entre;
+        for (let n = ini; n < fim; n++) {
+          const a = re[q] * c - im[q] * s;
+          const b = re[q] * s + im[q] * c;
+          re[q] = re[p] - a; im[q] = im[p] - b; re[p] += a; im[p] += b;
+          p += entre; q += entre;
+        }
+      }
+    };
+    if (colunas) bloco(0, quantas); else for (let l = 0; l < quantas; l++) bloco(l, l + 1);
   }
 }
-function fft2(re, im, inv = false) {
-  for (let j = 0; j < M; j++) fft(re, im, j * M, 1, inv);
-  for (let i = 0; i < M; i++) fft(re, im, i, M, inv);
+/** `linhas`: as de baixo estão vazias e não precisam de conta. */
+function fft2(re, im, inv = false, linhas = M) {
+  fftDe(re, im, inv, false, linhas);
+  fftDe(re, im, inv, true, M);
 }
 /** Espectros de desenho, máscara e desenho ao quadrado, dois a dois em cada transformada. */
 function espectros({ desenho, vale }) {
@@ -108,7 +122,7 @@ function espectros({ desenho, vale }) {
   const par = (a, b) => {
     const [re, im] = [novo(), novo()];
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { re[j * M + i] = a[j * N + i]; if (b) im[j * M + i] = b[j * N + i]; }
-    fft2(re, im);
+    fft2(re, im, false, N);
     return [re, im];
   };
   const [zr, zi] = par(desenho, vale);
@@ -155,6 +169,10 @@ export function inverter(T) {
   const o = girar(V, T);
   return { ...V, x: -o.x, y: -o.y };
 }
+/** O desenho comum é o da foto que não se move. */
+export const IGUAL = Object.freeze({ escala: 1, giro: 0, x: 0, y: 0 });
+/** Primeiro `B`, depois `A`. */
+export const compor = (A, B) => ({ escala: A.escala * B.escala, giro: A.giro + B.giro, ...girar(A, B) });
 const caixa = (f, cam) => {
   const ps = f.pisos.flat().map((p) => cam.piso(p)).filter(Boolean);
   const [xs, ys] = [ps.map((p) => p.x), ps.map((p) => p.y)];
@@ -204,16 +222,34 @@ function casar(a, b, ca, cb, T, raio) {
   const A = tapete(a, ca, n, ponto);
   const B = tapete(b, cb, n, (i, j) => girar(V, ponto(i, j)));
   const W = 9;
-  const nota = (i, j, u, v) => {
-    let [q, sa, sb, aa, bb, ab] = [0, 0, 0, 0, 0, 0];
-    for (let y = -W; y <= W; y++) for (let x = -W; x <= W; x++) {
-      const [k, o] = [(j + y) * n + i + x, (j + v + y) * n + i + u + x];
-      if (!A.vale[k] || !B.vale[o]) return -1;
-      const [p, r] = [A.desenho[k], B.desenho[o]];
-      q += 1; sa += p; sb += r; aa += p * p; bb += r * r; ab += p * r;
-    }
-    const [va, vb] = [aa - (sa * sa) / q, bb - (sb * sb) / q];
-    return va / q < 4e-5 || vb / q < 4e-5 ? -1 : (ab - (sa * sb) / q) / Math.sqrt(va * vb);
+  // Somas corridas de B: quantos valem, o desenho e o quadrado dele em qualquer quadrado de uma vez.
+  const somas = [B.vale, B.desenho, B.desenho.map((v) => v * v)].map((v) => {
+    const c = new Float64Array((n + 1) * (n + 1));
+    for (let j = 0; j < n; j++) for (let i = 0, linha = 0; i < n; i++) { linha += v[j * n + i]; c[(j + 1) * (n + 1) + i + 1] = c[j * (n + 1) + i + 1] + linha; }
+    return c;
+  });
+  const L = 2 * W + 1;
+  const q = L * L;
+  const soma = (c, x, y) => c[(y + L) * (n + 1) + x + L] - c[y * (n + 1) + x + L] - c[(y + L) * (n + 1) + x] + c[y * (n + 1) + x];
+  const pedaco = new Float64Array(q); // o de A, já sem a média
+  /** Guarda o pedaço de A em volta de (i, j) e devolve a variação dele; 0 se não serve. */
+  const pegar = (i, j) => {
+    let media = 0;
+    for (let y = -W, o = 0; y <= W; y++) for (let x = -W; x <= W; x++, o++) { const k = (j + y) * n + i + x; if (!A.vale[k]) return 0; media += pedaco[o] = A.desenho[k]; }
+    media /= q;
+    let va = 0;
+    for (let o = 0; o < q; o++) { pedaco[o] -= media; va += pedaco[o] * pedaco[o]; }
+    return va / q < 4e-5 ? 0 : va;
+  };
+  const nota = (i, j, u, v, va) => {
+    const [x, y] = [i + u - W, j + v - W];
+    if (soma(somas[0], x, y) < q - 0.5) return -1;
+    const sb = soma(somas[1], x, y);
+    const vb = soma(somas[2], x, y) - (sb * sb) / q;
+    if (vb / q < 4e-5) return -1;
+    let ab = 0;
+    for (let l = 0, o = 0; l < L; l++) for (let k = (y + l) * n + x, f = k + L; k < f; k++, o++) ab += pedaco[o] * B.desenho[k];
+    return ab / Math.sqrt(va * vb);
   };
   /** Um pedaço só com uma linha reta desliza ao longo dela sem mudar: não serve de marca. */
   const marca = (i, j) => {
@@ -231,12 +267,14 @@ function casar(a, b, ca, cb, T, raio) {
   const R = raio;
   for (let j = W + R; j < n - W - R; j += 9) for (let i = W + R; i < n - W - R; i += 9) {
     if (!A.vale[j * n + i] || !marca(i, j)) continue;
+    const va = pegar(i, j);
+    if (!va) continue;
     let melhor = { s: -1 };
-    for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) { const s = nota(i, j, u, v); if (s > melhor.s) melhor = { s, u, v }; }
+    for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) { const s = nota(i, j, u, v, va); if (s > melhor.s) melhor = { s, u, v }; }
     if (melhor.s < 0.55 || Math.abs(melhor.u) === R || Math.abs(melhor.v) === R) continue;
     const meio = (l, r) => { const d = l + r - 2 * melhor.s; return d < 0 ? Math.max(-0.5, Math.min(0.5, (l - r) / (2 * d))) : 0; };
-    const u = melhor.u + meio(nota(i, j, melhor.u - 1, melhor.v), nota(i, j, melhor.u + 1, melhor.v));
-    const v = melhor.v + meio(nota(i, j, melhor.u, melhor.v - 1), nota(i, j, melhor.u, melhor.v + 1));
+    const u = melhor.u + meio(nota(i, j, melhor.u - 1, melhor.v, va), nota(i, j, melhor.u + 1, melhor.v, va));
+    const v = melhor.v + meio(nota(i, j, melhor.u, melhor.v - 1, va), nota(i, j, melhor.u, melhor.v + 1, va));
     const [P, Q] = [ponto(i, j), girar(V, ponto(i + u, j + v))];
     pares.push({ a: ca.foto(P.x, P.y), b: cb.foto(Q.x, Q.y), peso: melhor.s });
   }
@@ -258,7 +296,8 @@ function acertar(a, b, T, pares, folga) {
   const x0 = [...a.t, ...b.t, Math.log(T.escala), T.giro, T.x, T.y];
   const mesmaLente = (a.lente ?? null) === (b.lente ?? null) && Math.abs(a.t[3] - b.t[3]) < 0.2;
   const reto = Math.round(T.giro / (Math.PI / 2)) * (Math.PI / 2); // as duas fotos já estão no esquadro do lugar
-  const solta = [0.03, 0.03, 0.02, a.lente ? 0.03 : 0.06, 0.03, 0.03, 0.02, b.lente ? 0.03 : 0.06];
+  // `firme`: a câmera de `a` já foi acertada com outra foto e não sai do lugar.
+  const solta = [...(a.firme ? [1e-4, 1e-4, 1e-4, 1e-4] : [0.03, 0.03, 0.02, a.lente ? 0.03 : 0.06]), 0.03, 0.03, 0.02, b.lente ? 0.03 : 0.06];
   const de = (x) => ({ escala: Math.exp(x[8]), giro: x[9], x: x[10], y: x[11] });
   const residuos = (x) => {
     const [ca, cb, E] = [camera(x.slice(0, 4), a), camera(x.slice(4, 8), b), de(x)];
@@ -306,7 +345,7 @@ function acertar(a, b, T, pares, folga) {
 /**
  * `a`, `b`: { luz (cinza, largura x altura), largura, altura, pisos: [contornos em pixels], t: [inclinação,
  * giro, rumo, ln foco], linhas (de cenario.js), lente (equivalente em 35 mm, ou null) }. `pontos`: [{ a, b }], pelo menos 2 pontos do piso iguais nas duas
- * fotos, quando a pessoa mostrou; sem eles o encaixe é procurado.
+ * fotos, quando a pessoa mostrou; sem eles o encaixe é procurado. `a.firme`: a posição de `a` não muda.
  * Devolve { a, b (posições acertadas), T (do piso de b para o de a), pares, erro, nota } ou null.
  */
 export function juntar(a, b, pontos = null) {
@@ -369,14 +408,14 @@ function fundo(x, y, ps) {
 const area = (ps) => Math.abs(ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0)) / 2;
 
 /**
- * Pisos das duas fotos no mesmo desenho -> grupos que são o mesmo piso. `lista`: [{ foto: 0 | 1, pontos }].
+ * Pisos de várias fotos no mesmo desenho -> grupos que são o mesmo piso. `lista`: [{ foto, pontos }].
  * Devolve [[índices]].
  */
 export function agruparPisos(lista) {
   const grupo = lista.map((_, i) => i);
   const raiz = (i) => (grupo[i] === i ? i : raiz(grupo[i]));
   lista.forEach((a, i) => lista.forEach((b, j) => {
-    if (a.foto !== 0 || b.foto !== 1) return;
+    if (j <= i || a.foto === b.foto) return;
     const menor = area(a.pontos) < area(b.pontos) ? a : b;
     const outro = menor === a ? b : a;
     const [xs, ys] = [menor.pontos.map((p) => p.x), menor.pontos.map((p) => p.y)];
@@ -386,7 +425,7 @@ export function agruparPisos(lista) {
       const [x, y] = [x0 + (w * u) / 30, y0 + (h * v) / 30];
       if (dentro(x, y, menor.pontos)) { n += 1; if (dentro(x, y, outro.pontos)) juntos += 1; }
     }
-    if (juntos > 0.5 * n) grupo[raiz(i)] = raiz(j);
+    if (juntos > 0.25 * n) grupo[raiz(i)] = raiz(j); // pisos vizinhos mal se tocam; o trecho comum não pode contar duas vezes
   }));
   const mapa = new Map();
   lista.forEach((_, i) => mapa.set(raiz(i), [...(mapa.get(raiz(i)) ?? []), i]));
@@ -394,7 +433,7 @@ export function agruparPisos(lista) {
 }
 
 /**
- * Um contorno só para o mesmo piso visto das duas fotos, em metros. Onde as bordas quase concordam,
+ * Um contorno só para o mesmo piso visto de mais de uma foto, em metros. Onde as bordas quase concordam,
  * fica a do meio; onde uma foto não vê (atrás de um muro, fora do quadro), vale a outra.
  */
 export function somarPiso(partes) {
@@ -406,11 +445,12 @@ export function somarPiso(partes) {
   const [w, h] = [Math.ceil((Math.max(...xs) - x0 + 0.1) / m), Math.ceil((Math.max(...ys) - y0 + 0.1) / m)];
   const v = new Float32Array(w * h);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const f = [-Infinity, -Infinity];
-    for (const p of partes) f[p.foto] = Math.max(f[p.foto], fundo(x0 + (i + 0.5) * m, y0 + (j + 0.5) * m, p.pontos));
-    const [baixo, alto] = f[0] < f[1] ? f : [f[1], f[0]];
-    const s = baixo === -Infinity ? 1 : Math.max(0, Math.min(1, (alto - baixo - 0.12) / 0.25));
-    v[j * w + i] = (s === 1 ? alto : ((alto + baixo) / 2) * (1 - s) + alto * s) / m;
+    const f = new Map();
+    for (const p of partes) f.set(p.foto, Math.max(f.get(p.foto) ?? -Infinity, fundo(x0 + (i + 0.5) * m, y0 + (j + 0.5) * m, p.pontos)));
+    const alto = Math.max(...f.values());
+    let [puxa, peso] = [0, -1]; // cada foto que quase concorda com a mais funda puxa a borda; a própria não conta
+    for (const d of f.values()) { const s = 1 - Math.max(0, Math.min(1, (alto - d - 0.12) / 0.25)); puxa += s * (d - alto); peso += s; }
+    v[j * w + i] = (alto + puxa / (1 + Math.max(1, peso))) / m;
   }
   const l = linhasDeNivel(v, w, h).sort((a, b) => area(b) - area(a))[0];
   const p = l && poligono(l, Math.max(1, 0.035 / m));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { areaDoPoligono } from '../../nucleo/contorno.js';
-import { agruparPisos, camera, inverter, juntar, levar, somarPiso } from '../../nucleo/juntar.js';
+import { agruparPisos, camera, compor, inverter, juntar, levar, somarPiso } from '../../nucleo/juntar.js';
 import { perto } from './ajuda.js';
 import { CAMERAS, FOTO, naFoto, pintar } from './cena.js';
 
@@ -40,6 +40,22 @@ test('duas fotos de lados opostos se encaixam pelas marcas do piso', () => {
     perto(volta.x, cb.piso(em(1)).x, 1e-9);
   }
 });
+test('a terceira foto entra pela segunda, que não sai do lugar', () => {
+  const [a, b, c] = [foto(0, 0.01), foto(1, -0.01), foto(2, 0.01)];
+  const j = juntar(a, b);
+  const k = juntar({ ...b, t: j.b, firme: true }, c);
+  assert.ok(k && k.pares > 40, `pares ${k?.pares}`);
+  k.a.forEach((v, i) => perto(v, j.b[i], 1e-3));
+  const T = compor(j.T, k.T);
+  perto(T.escala / (2 / 2.3), 1, 0.05);
+  const [ca, cc] = [camera(j.a, a), camera(k.b, c)];
+  for (const [x, y] of [[1.6, 2], [3, 2.5], [4, 3]]) {
+    const em = (n) => { const p = naFoto(x, y, 0, n); return { x: p.x * K, y: p.y * K }; };
+    const [P, Q] = [ca.piso(em(0)), levar(T, cc.piso(em(2)))];
+    const erro = Math.hypot(P.x - Q.x, P.y - Q.y) * 2.3;
+    assert.ok(erro < 0.08, `${x},${y}: ${erro}`);
+  }
+});
 test('piso liso com uma emenda reta não encaixa sozinho, mas dois pontos mostrados bastam', () => {
   const [a, b] = [foto(0, 0, true), foto(1, 0, true)];
   assert.equal(juntar(a, b), null);
@@ -65,4 +81,8 @@ test('o mesmo piso das duas fotos vira um contorno só, com o que cada uma escon
   const lista = [{ foto: 0, pontos: r(0, 0, 3, 4) }, { foto: 0, pontos: r(-1, 0, 0, 4) }, { foto: 1, pontos: r(0.04, 1, 3.04, 5) }, { foto: 1, pontos: r(8, 8, 9, 9) }];
   assert.deepEqual(agruparPisos(lista).map((g) => g.sort()).sort(), [[0, 2], [1], [3]]);
   perto(areaDoPoligono(somarPiso([lista[0], lista[2]])), 15.1, 0.25); // 3 x 5, borda no meio do caminho
+  // Com três fotos: a que serve de ponte junta as outras, e ninguém conta mais de uma vez.
+  const tres = [{ foto: 'a', pontos: r(0, 0, 3, 2) }, { foto: 'b', pontos: r(0, 0.5, 3, 4) }, { foto: 'c', pontos: r(0.03, 3, 3.03, 6) }];
+  assert.deepEqual(agruparPisos(tres).map((g) => g.sort()), [[0, 1, 2]]);
+  perto(areaDoPoligono(somarPiso(tres)), 18, 0.35);
 });

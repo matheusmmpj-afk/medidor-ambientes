@@ -1,10 +1,11 @@
 // Medir por foto sem marcar nada: o app acha piso, paredes e vãos e mostra as medidas em cima deles.
 // A pessoa toca numa medida que sabe, digita o valor, e todas as outras e as áreas aparecem.
-// Uma segunda foto do mesmo lugar completa o que a primeira não mostra. A aba 3D junta tudo.
+// Outras fotos do mesmo lugar completam o que uma não mostra; o app junta sozinho. A aba 3D mostra tudo.
 import { cm, digitado, h, ic, m2, n, NBSP, num, plural, recado, somar1, torrada } from '../base.js';
-import { agrupar, calcular, donoDe, sabidas } from '../conjunto.js';
+import { calcular, agrupar, donoDe, encaixadas, sabidas } from '../conjunto.js';
+import { acrescentar, desistir, interromper, MAX_FOTOS, prender, tirarFoto, trabalhar } from '../fila.js';
 import { abrirFolha, campo, campoDeMedida, confirmar, linhaDeErro } from '../folha.js';
-import { em, encaixar, ler, novaFoto, parar } from '../leitura.js';
+import { em, encaixar } from '../leitura.js';
 import { COR, quadro } from '../quadro.js';
 import { dentro, lugares, materiais, OLHAR, relevo } from '../relevo.js';
 import { botaoIcone, opcao, valorDaFita } from './comum.js';
@@ -17,8 +18,15 @@ const PEQUENA = 0.8; // m: medida calculada menor que isto só aparece com a fot
 const VAIVEM_MS = 1600; // a fita enquanto não há andamento para mostrar
 const PODE_ERRAR = 0.15;
 
-/** `base`: { foto, focal35 }. */
-export const trabalhoAutomatico = (base) => ({ tipo: 'auto', fotos: [novaFoto(base)], aba: 0, grupos: [], junta: null, encaixe: null, olhar: { ...OLHAR }, lista: false, saiu: false, escondidas: new Set() });
+/**
+ * `bases`: [{ foto, focal35 }]. `atual`: a foto na tela. `fila`: leitura ou encaixe em andamento (fila.js).
+ * `encaixe`: a pessoa mostrando pontos iguais, { nova, base, pontos: [[da base], [da nova]], numero, lado, falhou, procurando }.
+ */
+export function trabalhoAutomatico(bases) {
+  const t = { tipo: 'auto', fotos: [], aba: 'foto', atual: null, grupos: [], fila: null, encaixe: null, olhar: { ...OLHAR }, lista: false, saiu: false, escondidas: new Set() };
+  [t.atual] = acrescentar(t, bases);
+  return t;
+}
 
 /** O que dá para esconder da foto e do 3D. É só para enxergar: não muda conta nenhuma. */
 const CAMADAS = [
@@ -36,27 +44,28 @@ function ateLinha(p, { a, b }) {
 }
 /**
  * `largar`: outra foto. `pronto`: gravou. `aMao(t)`: segue marcando à mão a partir do que já há.
- * `abrir(camera)`: pede uma foto à pessoa -> { foto, focal35 }. `redesenhar`: monta a tela de novo.
+ * `abrir(camera, maximo)`: pede fotos à pessoa -> [{ foto, focal35 }]. `redesenhar`: monta a tela de novo.
  */
 export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
-  const em3d = t.aba === '3d';
-  const f = em3d ? t.fotos[0] : t.fotos[t.aba];
-  const segunda = t.fotos[1] ?? null;
-  // Marcando à mão os pontos iguais: foto 1, foto 2, foto 1, foto 2.
-  const vez = t.encaixe && !t.encaixe.procurando && !em3d ? t.encaixe.pontos : null;
+  if (!t.fotos.includes(t.atual)) [t.atual] = t.fotos;
+  const em3d = t.aba === '3d' && !t.fila && !t.encaixe;
+  const f = t.fila?.foto ?? (t.encaixe ? [t.encaixe.base, t.encaixe.nova][t.encaixe.lado] : t.atual);
+  const varias = t.fotos.length > 1;
+  // Marcando à mão os pontos iguais, um em cada foto de cada vez.
+  const vez = t.encaixe && !t.encaixe.procurando ? t.encaixe.pontos[t.encaixe.lado] : null;
   let contas = t.grupos.length ? calcular(t) : null;
   let ajuste = null; // { alvo, pontos }: pontas ou contorno que a pessoa está arrastando
   let salvando = false;
 
-  const lida = () => f.estado === 'pronto' && (f === t.fotos[0] || Boolean(t.junta));
-  const tem = () => Boolean(contas?.vistas[0]);
+  const lida = () => Boolean(f.T) && !t.fila && !t.encaixe;
+  const tem = () => Boolean(contas?.tem);
   const contados = () => t.grupos.filter((g) => g.conta);
   const incerta = (a) => a && a.erro > PODE_ERRAR * a.valor;
   /** Camada à vista, pelo nome dela ou por uma área ou região. */
   const mostra = (camada, g = null) => !t.escondidas.has(camada ?? CAMADA_DE[g.tipo] ?? 'paredes');
   const escondida = (v) => !mostra('medidas') || !mostra(null, v.regiao ?? v);
   const contar = (g, sim) => { g.conta = sim; if (sim) t.escondidas.delete(CAMADA_DE[g.tipo] ?? 'paredes'); }; // contar o que não se vê confunde
-  const vista = () => contas?.vistas[t.fotos.indexOf(f)] ?? null;
+  const vista = () => contas?.vistaDe(f) ?? null;
 
   const titulo = h('b');
   const texto = h('span');
@@ -68,20 +77,21 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   const leitura = h('p.leitura.so-leitor', { role: 'status' });
   const fita = h('div.fita', null, leitura);
   const pe = h('div.pe.sobre');
-  const abas = h('div.modos.fotos', { role: 'group', 'aria-label': 'Fotos' });
+  const abas = h('div.modos.fotos', { role: 'group', 'aria-label': 'Ver' });
+  const tira = h('div.tira', { role: 'group', 'aria-label': 'Fotos', hidden: true });
   const mais = botaoIcone('menu', 'Mais opções', folhaMais);
   const camadas = botaoIcone('camadas', 'Camadas', folhaCamadas);
   camadas.classList.add('camadas');
   let vaivem = null;
 
   const q = em3d ? relevo({ cena: () => contas.cena(), area: (g) => contas.area(g)?.valor ?? null, mostra, aoTocar: folhaArea, olhar: t.olhar, folga: () => ({ topo: guia.offsetTop + guia.offsetHeight + 12, base: innerHeight > 700 ? 56 : 40, lados: 40 }) }) : quadro(f.foto, {
-    pontos: () => (vez ? vez[t.aba] : ajuste?.pontos ?? []),
+    pontos: () => vez ?? ajuste?.pontos ?? [],
     criar(p) {
-      if (!vez || t.encaixe.procurando || vez[t.aba].length > t.encaixe.numero) return null;
-      vez[t.aba].push(p);
+      if (!vez || vez.length > t.encaixe.numero) return null;
+      vez.push(p);
       return p;
     },
-    tirar: (p) => { if (vez) vez[t.aba].splice(vez[t.aba].indexOf(p), 1); },
+    tirar: (p) => { if (vez) vez.splice(vez.indexOf(p), 1); },
     aoMudar: () => mudou(),
     tocar: vez ? null : tocar,
     pintar,
@@ -105,7 +115,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
 
   function pintar(d) {
     if (vez) {
-      vez[t.aba].forEach((p, i) => { d.alca(p, COR.conta); d.texto({ x: p.x, y: p.y + f.foto.height * 0.05 }, [`${i + 1}`]); });
+      vez.forEach((p, i) => { d.alca(p, COR.conta); d.texto({ x: p.x, y: p.y + f.foto.height * 0.05 }, [`${i + 1}`]); });
       return;
     }
     if (!lida()) return;
@@ -153,16 +163,12 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   const tamanho = ({ pontos: ps }) => ps.reduce((s, a, i) => { const b = ps[(i + 1) % ps.length]; return s + a.x * b.y - b.x * a.y; }, 0);
 
   function mudou() {
-    if (t.fotos[0].estado === 'pronto') {
-      if (!t.grupos.length) agrupar(t);
-      contas = calcular(t);
-    }
+    if (t.grupos.length) contas = calcular(t);
     montarAbas();
-    const lendo = f.estado === 'lendo' || Boolean(t.encaixe?.procurando && !em3d && !lida());
-    barra.hidden = !lendo;
+    barra.hidden = !t.fila && !t.encaixe?.procurando;
     leitura.textContent = '';
     clearInterval(vaivem);
-    if (ajuste) telaAjuste(); else if (vez || (t.encaixe && !em3d && !lida())) telaEncaixe(); else if (em3d || lida()) telaPronta(); else telaLendo();
+    if (ajuste) telaAjuste(); else if (t.fila?.etapa === 'juntar' || t.encaixe?.procurando) telaJuntando(); else if (t.fila) telaLendo(); else if (vez) telaPontos(); else if (em3d || lida()) telaPronta(); else telaDeFora();
     if (em3d) q.refazer(); else q.desenhar();
   }
   /** Quatro partes: guia, lista, fita e botões. Cada estado usa as suas; lendo, a guia fica dentro da fita. */
@@ -185,97 +191,116 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   const encherFita = (...partesDela) => { while (leitura.nextSibling) leitura.nextSibling.remove(); fita.append(...partesDela); };
 
   function montarAbas() {
-    abas.hidden = t.fotos[0].estado !== 'pronto' || Boolean(ajuste);
+    const livre = !t.fila && !t.encaixe && !ajuste;
+    abas.hidden = !livre || !encaixadas(t).length;
     const ir = (aba) => () => { if (t.aba !== aba) { t.aba = aba; redesenhar(); } };
-    const aba = (qual, nome) => h('button', { 'aria-pressed': String(t.aba === qual), disabled: Boolean(vez) && t.aba !== qual, onclick: ir(qual) }, nome);
-    abas.replaceChildren(aba(0, segunda ? 'Foto 1' : 'Foto'), segunda ? aba(1, 'Foto 2') : h('button', { onclick: folhaOutra }, ic('mais'), '2ª foto'), aba('3d', '3D'));
+    const aba = (qual, nome) => h('button', { 'aria-pressed': String((em3d ? '3d' : 'foto') === qual), onclick: ir(qual) }, nome);
+    abas.replaceChildren(aba('foto', varias ? 'Fotos' : 'Foto'), aba('3d', '3D'), h('button', { 'aria-label': 'Pôr mais fotos', onclick: folhaOutras }, ic('mais'), 'Fotos'));
+    tira.hidden = !livre || !varias || em3d;
+    el.classList.toggle('com-tira', !tira.hidden);
+    if (tira.hidden || tira.childElementCount) return;
+    tira.append(...t.fotos.map((o, i) => h('button', {
+      'aria-pressed': String(o === f), 'aria-label': `Foto ${i + 1} de ${t.fotos.length}${o.T ? '' : ', ficou de fora'}`,
+      onclick: () => { if (o !== f) { t.atual = o; redesenhar(); } },
+    }, amostraDe(o), !o.T && h('span.fora', null, ic('aten')))));
   }
 
-  // ---------- estados da leitura ----------
-  const tirarSegunda = () => { parar(segunda); t.fotos.pop(); t.junta = null; t.encaixe = null; t.fotos[0].t = t.fotos[0].lida; t.aba = 0; agrupar(t); redesenhar(); };
-  const marcarAMao = () => { t.fotos.forEach(parar); aMao(t); };
+  // ---------- leitura e encaixe ----------
+  const marcarAMao = () => { interromper(t); aMao(t); };
+  const comecar = () => trabalhar(t, () => {
+    const [juntas, total] = [encaixadas(t), t.fotos.length];
+    const deFora = t.fotos.find((o) => !o.T);
+    // Sem ninguém para juntar, mostra logo a que deu errado e o que fazer com ela.
+    t.atual = juntas.length < 2 && deFora ? deFora : juntas[0];
+    t.aba = juntas.length > 1 && calcular(t).tem ? '3d' : 'foto';
+    if (total > 1 && juntas.length > 1) torrada(deFora ? `${juntas.length} de ${total} fotos juntas. Toque na marcada com aviso.` : `${total} fotos juntas.`);
+    t.refazer?.();
+  });
+  const cancelar = () => { desistir(t); if (t.fotos.length) redesenhar(); else largar(); };
+  const remover = (o) => { tirarFoto(t, o); if (encaixadas(t).length || !t.fotos.some((x) => x.estado === 'pronto')) redesenhar(); else comecar(); };
   function telaLendo() {
-    const outra = f === segunda;
-    const desistir = outra ? h('button.b.dois', { onclick: tirarSegunda }, 'Remover esta foto') : h('button.b.dois', { onclick: marcarAMao }, 'Marcar à mão');
+    const { vez: i, total } = t.fila;
+    barra.value = f.parte;
+    const baixando = f.etapa === 'baixar' && f.parte > 0;
+    titulo.textContent = baixando ? `Baixando o reconhecimento: ${n(f.parte * 100, 0)}%` : total > 1 ? `Reconhecendo a foto ${i + 1} de ${total}` : 'Reconhecendo a foto';
+    texto.textContent = baixando ? 'São 66 MB, só na primeira vez. Depois funciona sem internet.' : total > 1 ? 'Depois o app junta todas sozinho. Nenhuma sai do celular.' : 'Procurando piso, paredes, portão e portas. A foto não sai do celular.';
+    const semAsOutras = () => { t.fotos = t.fotos.filter((o) => o.estado !== 'fila' && o.estado !== 'lendo'); comecar(); };
+    partes({
+      saiu: baixando ? f.parte : (i + f.parte) / total,
+      botoes: varias ? [h('button.b.dois', { onclick: cancelar }, 'Cancelar'), i > 0 && t.fotos.some((o) => o.estado === 'pronto') && h('button.b.dois', { onclick: semAsOutras }, 'Usar só as lidas')].filter(Boolean)
+        : [h('button.b.dois', { onclick: marcarAMao }, 'Marcar à mão')],
+    });
+  }
+  function telaJuntando() {
+    barra.removeAttribute('value');
+    titulo.textContent = 'Juntando as fotos';
+    texto.textContent = 'Procurando as mesmas marcas do piso entre elas. Pode levar meio minuto.';
+    partes({ saiu: 0.5, botoes: [h('button.b.dois', { onclick: t.encaixe ? () => { interromper(t); t.encaixe = null; redesenhar(); } : cancelar }, 'Cancelar')] });
+    if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    let ida = true;
+    const mexer = () => { fita.style.setProperty('--saiu', ida ? 0.9 : 0.1); ida = !ida; };
+    fita.classList.add('vaivem');
+    mexer();
+    vaivem = setInterval(mexer, VAIVEM_MS);
+  }
+  /** Foto que não entrou nas contas: diz por quê e o que dá para fazer. */
+  function telaDeFora() {
     const TEXTOS = {
       rede: ['Não consegui baixar o reconhecimento', 'Ele é baixado uma vez só. Confira a internet e tente de novo, ou marque à mão.'],
       falhou: ['Não consegui ler esta foto', 'O celular pode estar sem memória livre. Feche outros aplicativos e tente de novo, ou marque à mão.'],
       nada: ['Não achei o que medir', 'O app precisa ver um pedaço do piso e o pé das paredes. Tire a foto mais de longe ou de um canto.'],
+      pronto: ['Esta foto não encaixou', 'Não achei nela o mesmo pedaço de piso das outras. Mostre 2 pontos iguais ou remova a foto.'],
     };
-    if (f.estado !== 'lendo') {
-      [titulo.textContent, texto.textContent] = TEXTOS[f.estado];
-      partes({ saiu: 0, botoes: [desistir, f.estado === 'nada' ? h('button.b', { onclick: outra ? () => { tirarSegunda(); folhaOutra(); } : largar }, 'Outra foto') : h('button.b', { onclick: () => { comecar(f); mudou(); } }, 'Tentar de novo')] });
-      return;
-    }
-    barra.value = f.parte;
-    const baixando = f.etapa === 'baixar' && f.parte > 0;
-    titulo.textContent = baixando ? `Baixando o reconhecimento: ${n(f.parte * 100, 0)}%` : outra ? 'Reconhecendo a segunda foto' : 'Reconhecendo a foto';
-    texto.textContent = baixando ? 'São 66 MB, só na primeira vez. Depois funciona sem internet.' : 'Procurando piso, paredes, portão e portas. A foto não sai do celular.';
-    partes({ saiu: f.parte, botoes: [desistir] });
+    [titulo.textContent, texto.textContent] = TEXTOS[f.estado];
+    const deNovo = () => { for (const o of t.fotos) if (o.estado === f.estado) o.estado = 'fila'; comecar(); };
+    const sai = varias ? h('button.b.dois', { onclick: () => remover(f) }, 'Remover foto') : h('button.b.dois', { onclick: marcarAMao }, 'Marcar à mão');
+    const segue = f.estado === 'pronto' ? h('button.b', { onclick: () => { t.encaixe = { nova: f, base: encaixadas(t)[0], pontos: [[], []], numero: 0, lado: 0 }; redesenhar(); } }, 'Mostrar pontos')
+      : f.estado !== 'nada' ? h('button.b', { onclick: deNovo }, 'Tentar de novo') : varias ? null : h('button.b', { onclick: largar }, 'Outra foto');
+    partes({ saiu: 0, botoes: [sai, segue].filter(Boolean) });
   }
-  function comecar(foto) {
-    ler(foto, () => {
-      if (foto === t.fotos[1] && foto.estado === 'pronto') { juntarFotos(null); return; }
-      t.avisar?.();
-    });
-  }
-  function juntarFotos(pontos) {
-    t.encaixe = { procurando: true, pontos: pontos ?? [[], []], numero: 0 };
-    encaixar(t.fotos[0], t.fotos[1], pontos && [0, 1].map((i) => [pontos[0][i], pontos[1][i]]), (r) => {
-      if (!r) {
-        t.encaixe = { procurando: false, pontos: [[], []], numero: 0, falhou: Boolean(pontos) };
-        t.aba = 0;
-      } else {
-        t.encaixe = null;
-        t.junta = r;
-        [t.fotos[0].t, t.fotos[1].t] = [r.a, r.b];
-        agrupar(t);
-        t.aba = '3d';
-      }
-      t.refazer?.();
-    });
-    t.avisar?.();
-  }
-  function telaEncaixe() {
+  function telaPontos() {
     const e = t.encaixe;
-    if (e.procurando) {
-      barra.removeAttribute('value');
-      titulo.textContent = 'Juntando as duas fotos';
-      texto.textContent = 'Procurando as mesmas marcas do piso nas duas. Pode levar meio minuto.';
-      partes({ saiu: 0.5, botoes: [h('button.b.dois', { onclick: tirarSegunda }, 'Cancelar')] });
-      if (!matchMedia('(prefers-reduced-motion:reduce)').matches) {
-        let ida = true;
-        const mexer = () => { fita.style.setProperty('--saiu', ida ? 0.9 : 0.1); ida = !ida; };
-        fita.classList.add('vaivem');
-        mexer();
-        vaivem = setInterval(mexer, VAIVEM_MS);
-      }
-      return;
-    }
-    const marcado = e.pontos[t.aba].length > e.numero;
-    titulo.textContent = t.aba === 0 ? `Ponto ${e.numero + 1} de 2` : `O mesmo ponto ${e.numero + 1}, na foto 2`;
-    texto.textContent = t.aba === 0
-      ? `${e.falhou ? 'Esses pontos não encaixaram. ' : e.numero ? '' : 'Não consegui juntar sozinho. '}Toque num ponto do piso que apareça nas duas fotos, como um canto${e.numero ? ', longe do primeiro' : ''}.`
+    const marcado = vez.length > e.numero;
+    titulo.textContent = e.lado === 0 ? `Ponto ${e.numero + 1} de 2` : `O mesmo ponto ${e.numero + 1}, na outra foto`;
+    texto.textContent = e.lado === 0
+      ? `${e.falhou ? 'Esses pontos não encaixaram. ' : ''}Toque num ponto do piso que apareça nas duas fotos, como um canto${e.numero ? ', longe do primeiro' : ''}.`
       : 'Toque exatamente no mesmo lugar do piso. Arraste para acertar com a lupa.';
-    partes({ botoes: [h('button.b.dois', { onclick: tirarSegunda }, 'Remover 2ª foto'), h('button.b', {
+    partes({ botoes: [h('button.b.dois', { onclick: () => { t.encaixe = null; redesenhar(); } }, 'Cancelar'), h('button.b', {
       'aria-disabled': String(!marcado),
       onclick: () => {
-        if (e.pontos[t.aba].length <= e.numero) return;
-        if (t.aba === 0) t.aba = 1;
-        else if (e.numero === 0) { t.aba = 0; e.numero = 1; } else { juntarFotos(e.pontos); return; }
+        if (vez.length <= e.numero) return;
+        if (e.lado === 1 && e.numero === 1) { encaixarPelosPontos(e); return; }
+        e.numero += e.lado;
+        e.lado = 1 - e.lado;
         redesenhar();
       },
     }, 'Próximo')] });
   }
+  function encaixarPelosPontos(e) {
+    e.procurando = true;
+    encaixar(e.base, e.nova, [0, 1].map((i) => [e.pontos[0][i], e.pontos[1][i]]), encaixadas(t).length > 1, (r) => {
+      if (t.encaixe !== e) return; // cancelou
+      if (!r) Object.assign(e, { procurando: false, falhou: true, pontos: [[], []], numero: 0, lado: 0 });
+      else {
+        t.encaixe = null;
+        prender(e.base, e.nova, r);
+        agrupar(t);
+        comecar(); // a que entrou pode servir de ponte para as que ficaram de fora
+        return;
+      }
+      t.refazer?.();
+    });
+    redesenhar();
+  }
 
   // ---------- lida ----------
   function telaPronta() {
-    const ruim = t.fotos.some((o) => sabidas(o).some((v) => !contas.combina(o, v)));
+    const ruim = encaixadas(t).some((o) => sabidas(o).some((v) => !contas.combina(o, v)));
     const dizer = (a, ...b) => { titulo.textContent = a; texto.replaceChildren(...b); };
     if (contas.problema) dizer('Algo não bate', contas.problema);
     else if (ruim) dizer('As medidas não combinam', 'Alguma foi digitada errada ou está com as pontas fora do lugar. Toque nela para conferir.');
-    else if (em3d && t.junta) dizer('As duas fotos juntas', tem() ? 'Confira o contorno em Foto 1 e Foto 2. Um dedo gira, dois ampliam.' : 'Volte a uma das fotos e toque numa medida que você sabe. Vale para as duas.');
-    else if (em3d) dizer('A área em 3D', tem() ? 'Um dedo gira, dois ampliam. Uma segunda foto completa o que falta.' : 'Volte à foto e toque numa medida que você sabe para ver os metros.');
+    else if (em3d && encaixadas(t).length > 1) dizer('As fotos juntas', tem() ? 'Confira o contorno em cada foto. Um dedo gira, dois ampliam.' : 'Volte às fotos e toque numa medida que você sabe. Vale para todas.');
+    else if (em3d) dizer('A área em 3D', tem() ? 'Um dedo gira, dois ampliam. Mais fotos completam o que falta.' : 'Volte à foto e toque numa medida que você sabe para ver os metros.');
     else if (!tem() && f.vaos.every(escondida)) dizer('Medidas escondidas', 'Ligue em Camadas para tocar numa que você sabe.');
     else if (!tem()) dizer('Toque numa medida que você sabe', h('i.toque'), 'Uma altura ou largura basta. O app calcula o resto.');
     else dizer('Áreas calculadas', 'Toque numa área ou medida para corrigir. Mais um valor real diminui o erro.');
@@ -325,7 +350,7 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       const li = h('li', null,
         h('button.conta-area', { 'aria-pressed': String(g.conta), 'aria-label': `${g.nome}${a ? `, ${m2(a.valor)}` : ''}. ${g.conta ? 'Tirar da conta' : 'Contar'}`, onclick: () => { contar(g, !g.conta); mudou(); } },
           h('span.cx', null, ic('ok')), h('span.nm', null, g.nome, g.tipo === 'canteiro' && h('small', null, 'à parte, não soma no piso')), h('span.vl', null, a && m2(a.valor))),
-        botaoIcone('editar', `Editar ${g.nome}`, () => folhaArea(g, em3d ? null : g.membros.find((m) => t.fotos[m.foto] === f)?.r ?? null)));
+        botaoIcone('editar', `Editar ${g.nome}`, () => folhaArea(g, em3d ? null : g.membros.find((m) => m.foto === f)?.r ?? null)));
       li.style.setProperty('--cor', `var(${cores[i]})`);
       return li;
     }));
@@ -366,9 +391,9 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
     abrirFolha((fechar) => [
       h('h2', null, 'Opções'),
       h('div', null,
-        t.junta ? opcao('lixo', 'Remover 2ª foto', 'A primeira continua', () => confirmar({ titulo: 'Remover a segunda foto?', texto: 'As medidas digitadas nela serão perdidas. A primeira foto continua.', sim: 'Remover foto', fazer: tirarSegunda }))
+        varias ? !em3d && opcao('lixo', 'Remover esta foto', 'As outras continuam', () => confirmar({ titulo: 'Remover esta foto?', texto: 'As medidas digitadas nela serão perdidas. As outras fotos continuam.', sim: 'Remover foto', fazer: () => remover(f) }))
           : opcao('esq', 'Marcar à mão', 'Você contorna o piso com o dedo', () => { fechar(); marcarAMao(); }),
-        opcao('foto', 'Trocar de foto', 'Começa de novo com outra', () => { fechar(); sair(); })),
+        opcao('foto', varias ? 'Trocar as fotos' : 'Trocar de foto', 'Começa de novo', () => { fechar(); sair(); })),
     ], { sair: 'Fechar' });
   }
   function folhaCamadas() {
@@ -381,21 +406,22 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
       h('button.b', { onclick: fechar }, 'Pronto'),
     ], { classe: 'sobre-foto', sair: 'Fechar' });
   }
-  function folhaOutra() {
+  function folhaOutras() {
+    const cabem = MAX_FOTOS - t.fotos.length;
+    if (!cabem) { torrada(`Dá para usar até ${MAX_FOTOS} fotos. Remova uma para pôr outra.`); return; }
     abrirFolha((fechar) => {
       const pegar = (camera) => async () => {
-        const nova = await abrir(camera).catch(() => { torrada('Não consegui abrir esta foto. Tente outra, em JPG ou PNG.'); return null; });
-        if (!nova || t.fotos.length > 1) return;
+        const novas = await abrir(camera, cabem).catch(() => { torrada('Não consegui abrir. Tente outra foto, em JPG ou PNG.'); return null; });
+        if (!novas || t.fila) return;
         fechar();
-        t.fotos.push(novaFoto(nova));
-        t.aba = 1;
-        redesenhar();
+        acrescentar(t, novas);
+        comecar();
       };
       return [
-        h('h2', null, 'Segunda foto'),
-        h('p.apoio', null, 'Do mesmo lugar, de outro canto. Um bom pedaço do piso precisa aparecer nas duas, e nada pode ter mudado de lugar.'),
-        h('button.b', { onclick: pegar(true) }, ic('cam'), 'Tirar foto'),
-        h('button.b.dois', { onclick: pegar(false) }, 'Escolher da galeria'),
+        h('h2', null, 'Mais fotos'),
+        h('p.apoio', null, `Do mesmo lugar, de outros cantos. Um bom pedaço do piso precisa aparecer em mais de uma, e nada pode ter mudado de lugar. ${cabem === 1 ? 'Cabe mais uma.' : `Cabem mais ${cabem}, de uma vez se quiser.`}`),
+        h('button.b', { onclick: pegar(false) }, ic('foto'), 'Escolher da galeria'),
+        h('button.b.dois', { onclick: pegar(true) }, 'Tirar foto'),
       ];
     });
   }
@@ -474,25 +500,39 @@ export function medirSozinho(t, { largar, pronto, aMao, abrir, redesenhar }) {
   }
   const sair = () => {
     if (ajuste) { fimDoAjuste(); return; }
-    const fim = () => { t.fotos.forEach(parar); largar(); };
-    if (!t.fotos.some((o) => sabidas(o).length) && !t.junta) { fim(); return; }
-    confirmar({ titulo: 'Trocar de foto?', texto: 'As medidas digitadas serão perdidas.', sim: 'Trocar de foto', fazer: fim });
+    if (t.encaixe) { t.encaixe = null; redesenhar(); return; }
+    const fim = () => { interromper(t); largar(); };
+    if (!t.fotos.some((o) => sabidas(o).length) && encaixadas(t).length < 2) { fim(); return; }
+    confirmar({ titulo: varias ? 'Trocar as fotos?' : 'Trocar de foto?', texto: 'As medidas digitadas serão perdidas.', sim: varias ? 'Trocar as fotos' : 'Trocar de foto', fazer: fim });
   };
 
   const el = h(`section.tela.marcar-foto.${em3d ? 'relevo-tela' : 'sobre-imagem'}`, null,
     !em3d && h('div.cama', { 'aria-hidden': 'true' }, miniatura(f.foto)),
     h('header.controles', null, botaoIcone('v', 'Voltar e trocar de foto', sair), abas, mais, camadas), h('h1.so-leitor', { tabindex: '-1' }, 'Medir por foto'),
-    guia, q.el, painel, fita, pe);
+    guia, q.el, tira, painel, fita, pe);
   if (!em3d && f.foto.height > f.foto.width) el.classList.add('em-pe'); // a lista encolhe para a foto crescer
   el.aoMostrar = () => {
     t.avisar = mudou;
     t.refazer = redesenhar;
-    for (const o of t.fotos) if (o.estado === 'lendo' && !o.leitor) comecar(o);
+    if (!t.fila && t.fotos.some((o) => o.estado === 'fila')) comecar();
     mudou();
     q.iniciar();
   };
   el.aoSair = () => { clearInterval(vaivem); t.avisar = null; t.refazer = null; q.parar(); };
   return el;
+}
+
+/** A foto na tira, feita uma vez só. */
+function amostraDe(f) {
+  if (f.amostra) return f.amostra;
+  const c = h('canvas', { 'aria-hidden': 'true' });
+  [c.width, c.height] = [168, 132];
+  const k = Math.max(c.width / f.foto.width, c.height / f.foto.height);
+  const g = c.getContext('2d');
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(f.foto, (c.width - f.foto.width * k) / 2, (c.height - f.foto.height * k) / 2, f.foto.width * k, f.foto.height * k);
+  f.amostra = c;
+  return c;
 }
 
 /**
@@ -516,6 +556,6 @@ export function paraMarcarAMao(t) {
   return {
     orientacao: [f.t[0], f.t[1], f.t[3]],
     medidas: sabidas(f).map((v) => ({ tipo: v.tipo, nome: NOME[v.tipo], a: v.a, b: v.b, base: v.base, valor: v.valor })),
-    areas: t.grupos.flatMap((g) => (g.tipo !== 'piso' ? [] : g.membros.filter((m) => m.foto === 0).map((m) => ({ nome: g.nome, pontos: m.r.pontos, conta: g.conta, reto: false, id: g.id })))),
+    areas: t.grupos.flatMap((g) => (g.tipo !== 'piso' ? [] : g.membros.filter((m) => m.foto === f).map((m) => ({ nome: g.nome, pontos: m.r.pontos, conta: g.conta, reto: false, id: g.id })))),
   };
 }

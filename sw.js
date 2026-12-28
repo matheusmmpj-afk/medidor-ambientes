@@ -8,7 +8,7 @@ const ARQUIVOS = [
   'app/tokens.css', 'app/app.css', 'app/tema.js', 'app/main.js', 'app/base.js', 'app/folha.js', 'app/estado.js',
   'app/faixa.js', 'app/arquivos.js', 'app/edicao.js', 'app/cotas.js',
   'app/telas/comum.js', 'app/telas/inicio.js', 'app/telas/medir.js', 'app/telas/ambiente.js', 'app/telas/planta.js',
-  'app/telas/medidas.js', 'app/telas/materiais.js', 'app/telas/foto.js', 'app/telas/piso.js', 'app/telas/auto.js', 'app/quadro.js', 'app/leitura.js', 'app/conjunto.js', 'app/relevo.js', 'app/exemplo.js',
+  'app/telas/medidas.js', 'app/telas/materiais.js', 'app/telas/foto.js', 'app/telas/piso.js', 'app/telas/auto.js', 'app/quadro.js', 'app/leitura.js', 'app/fila.js', 'app/conjunto.js', 'app/relevo.js', 'app/exemplo.js',
   'app/ia/leitor.js', 'app/ia/redes.js', 'ia/ort.js',
   'app/camera/medicao.js', 'app/camera/cena.js', 'app/camera/gl.js', 'app/camera/ar.js', 'app/camera/mira.js',
   'app/fontes/barlow-400.woff2', 'app/fontes/barlow-500.woff2', 'app/fontes/barlow-600.woff2',

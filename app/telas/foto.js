@@ -2,8 +2,9 @@
 // em que o app reconhece tudo, fica em auto.js; marcar o piso à mão, em piso.js.
 // A foto fica só na memória.
 import { contornoDaFoto, criarRegua, lerFocal35 } from '../../nucleo/foto.js';
-import { cm, digitado, h, ic, n, NBSP, num, prefs, recado, torrada } from '../base.js';
+import { cm, digitado, h, ic, n, NBSP, num, plural, prefs, recado, torrada } from '../base.js';
 import { enquadramento } from '../exemplo.js';
+import { MAX_FOTOS } from '../fila.js';
 import { campo, confirmar, linhaDeErro } from '../folha.js';
 import { COR, quadro } from '../quadro.js';
 import { medirSozinho, miniatura, paraMarcarAMao, trabalhoAutomatico } from './auto.js';
@@ -12,6 +13,7 @@ import { guardarMedicao } from './medir.js';
 import { marcarPiso, trabalhoDePiso } from './piso.js';
 
 const LADO_MAXIMO = 4096; // px: acima disso o canvas falha em alguns aparelhos
+const LADO_DE_VARIAS = 2560; // px: seis fotos inteiras não cabem na memória
 const REFERENCIAS = {
   lado: { nome: 'Só um lado', l: null, a: null },
   a4: { nome: 'Folha A4', l: 0.297, a: 0.21 },
@@ -19,7 +21,7 @@ const REFERENCIAS = {
   outro: { nome: 'Outro objeto', l: null, a: null },
 };
 const DICAS = {
-  auto: ['Fique num canto e mostre o piso e o pé das paredes. A lente 0,5x ajuda.', 'Saiba uma medida: a altura do muro ou a largura do portão, por exemplo.', 'O piso precisa ser plano. Degrau, rampa e canteiro alto saem errados.'],
+  auto: ['Mostre o piso e o pé das paredes. Pode escolher várias fotos do mesmo lugar: o app junta.', 'Saiba uma medida: a altura do muro ou a largura do portão, por exemplo.', 'O piso precisa ser plano. Degrau, rampa e canteiro alto saem errados.'],
   area: ['Mostre o piso todo e algo que você sabe a medida. Depois contorne só o que interessa.', 'Uma altura e uma largura já funcionam bem: o muro e o portão, por exemplo.', 'O piso precisa ser plano. Degrau, rampa e canteiro alto saem errados.'],
   parede: ['Mostre os 4 cantos da parede, o mais de frente que der.', 'Saiba a altura ou a largura dela, ou cole algo de tamanho conhecido.', 'Mede uma parede por vez. O que está na frente dela sai errado.'],
 };
@@ -32,7 +34,7 @@ export function foto() {
   const pronto = () => { ultimo = trabalho; trabalho = null; };
   if (trabalho?.tipo === 'auto') {
     return medirSozinho(trabalho, {
-      largar, pronto, redesenhar, abrir: pedirFoto,
+      largar, pronto, redesenhar, abrir: pedirFotos,
       aMao: (t) => { trabalho = trabalhoDePiso({ foto: t.fotos[0].foto, focal35: t.fotos[0].focal35 }, paraMarcarAMao(t)); redesenhar(); },
     });
   }
@@ -87,9 +89,10 @@ export function foto() {
     const m = tipo === 'parede' ? lerRef() : {};
     if (!m) return;
     try {
-      const base = await pedirFoto(camera);
+      const bases = await pedirFotos(camera, tipo === 'auto' ? MAX_FOTOS : 1);
+      const [base] = bases;
       ultimo = null; // um trabalho por vez na memória
-      trabalho = tipo === 'auto' ? trabalhoAutomatico(base) : tipo === 'area' ? trabalhoDePiso(base) : { ...base, tipo, ref, ...m, pontosRef: [], pontos: [], passo: 'ref' };
+      trabalho = tipo === 'auto' ? trabalhoAutomatico(bases) : tipo === 'area' ? trabalhoDePiso(base) : { ...base, tipo, ref, ...m, pontosRef: [], pontos: [], passo: 'ref' };
       redesenhar();
     } catch { (tipo === 'parede' ? erro : erroGeral).dizer('Não consegui abrir esta foto. Tente outra, em JPG ou PNG.'); }
   };
@@ -116,23 +119,32 @@ export function foto() {
 const largar = () => { trabalho = null; redesenhar(); };
 const redesenhar = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
-/** Abre a câmera ou a galeria. Quem desiste não recebe resposta. */
-const pedirFoto = (camera) => new Promise((ok, falha) => {
-  const entrada = h('input', { type: 'file', accept: 'image/*', capture: camera && 'environment' });
+/** Abre a câmera ou a galeria -> [{ foto, focal35 }], até `maximo`. Quem desiste não recebe resposta; se nenhuma abrir, falha. */
+const pedirFotos = (camera, maximo = 1) => new Promise((ok, falha) => {
+  const entrada = h('input', { type: 'file', accept: 'image/*', capture: camera && 'environment', multiple: !camera && maximo > 1 });
   entrada.onchange = async () => {
-    const [arquivo] = entrada.files;
-    if (!arquivo) return;
-    try { ok({ foto: await abrirFoto(arquivo), focal35: lerFocal35(await arquivo.slice(0, 262144).arrayBuffer()) }); } catch (erro) { falha(erro); }
+    const arquivos = [...entrada.files].slice(0, maximo);
+    if (!arquivos.length) return;
+    if (arquivos.length > 1) torrada(`Abrindo ${arquivos.length} fotos…`);
+    const abertas = [];
+    let erro = null;
+    for (const a of arquivos) {
+      try { abertas.push({ foto: await abrirFoto(a, arquivos.length > 1 ? LADO_DE_VARIAS : LADO_MAXIMO), focal35: lerFocal35(await a.slice(0, 262144).arrayBuffer()) }); } catch (e) { erro = e; }
+    }
+    if (!abertas.length) { falha(erro); return; }
+    if (entrada.files.length > maximo) torrada(`Dá para usar até ${MAX_FOTOS} fotos. Fiquei com ${maximo === 1 ? 'a primeira' : `as ${maximo} primeiras`}.`);
+    else if (erro) torrada(`${plural(arquivos.length - abertas.length, 'foto não abriu', 'fotos não abriram')}. Segui com as outras.`);
+    ok(abertas);
   };
   entrada.click();
 });
 
-async function abrirFoto(arquivo) {
+async function abrirFoto(arquivo, maximo) {
   const url = URL.createObjectURL(arquivo);
   try {
     const img = h('img', { src: url }); // o navegador já aplica a rotação gravada na foto
     await img.decode();
-    const k = Math.min(1, LADO_MAXIMO / Math.max(img.naturalWidth, img.naturalHeight));
+    const k = Math.min(1, maximo / Math.max(img.naturalWidth, img.naturalHeight));
     const tela = h('canvas');
     tela.width = Math.round(img.naturalWidth * k);
     tela.height = Math.round(img.naturalHeight * k);

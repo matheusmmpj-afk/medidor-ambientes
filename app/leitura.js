@@ -2,7 +2,7 @@
 import { h } from './base.js';
 
 const MAX_VAOS = 12;
-export const novaFoto = (base) => ({ ...base, estado: 'lendo', etapa: 'baixar', parte: 0, regioes: [], vaos: [] });
+export const novaFoto = (base) => ({ ...base, estado: 'fila', etapa: 'baixar', parte: 0, T: null, regioes: [], vaos: [] });
 
 function pixels(img, largura, altura) {
   const c = h('canvas');
@@ -40,10 +40,10 @@ export function ler(f, avisar) {
   f.leitor.postMessage({ grande, largura, altura, quadrada, focal35: f.focal35 }, [grande.buffer, quadrada.buffer]);
 }
 
-/** Procura como a foto `b` cai sobre a `a`. `pontos`: pares que a pessoa mostrou, ou null. */
-export function encaixar(a, b, pontos, pronto) {
+/** Procura como a foto `b` cai sobre a `a`. `pontos`: pares que a pessoa mostrou, ou null. `firme`: `a` já está presa a outras. */
+export function encaixar(a, b, pontos, firme, pronto) {
   const de = (f) => ({
-    luz: f.luz, largura: f.largura, altura: f.altura, linhas: f.linhas, lente: f.focal35 ?? null, t: f.lida,
+    luz: f.luz, largura: f.largura, altura: f.altura, linhas: f.linhas, lente: f.focal35 ?? null, t: f === a && firme ? a.t : f.lida, firme: f === a && firme,
     pisos: f.regioes.filter((r) => r.tipo === 'piso').map((r) => r.pontos.map((p) => ({ x: p.x * f.k, y: p.y * f.k }))),
   });
   b.leitor = abrirLeitor();

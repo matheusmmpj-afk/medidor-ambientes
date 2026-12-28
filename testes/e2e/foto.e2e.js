@@ -329,13 +329,14 @@ async function primeira(p) {
   await enviar(p, 'Escolher da galeria', gerarManchada);
   await pronto(p);
 }
-async function outra(p, desenho) {
-  await p.getByRole('button', { name: '2ª foto' }).click();
-  const arquivo = await desenho(p);
+async function outra(p, ...desenhos) {
+  await p.getByRole('button', { name: 'Pôr mais fotos' }).click();
+  const arquivo = await Promise.all(desenhos.map((d) => d(p)));
   const [e] = await Promise.all([p.waitForEvent('filechooser'), p.locator('#folha').getByRole('button', { name: 'Escolher da galeria' }).click()]);
   await e.setFiles(arquivo);
 }
-const juntas = (p) => p.waitForSelector('.guia b:has-text("As duas fotos juntas")', { timeout: 40000 });
+const juntas = (p, quantas = 2) => p.waitForSelector(`#torrada:has-text("${quantas} fotos juntas.")`, { timeout: 40000 });
+const verFoto = (p, i) => p.getByRole('button', { name: new RegExp(`^Foto ${i} de`) }).click();
 
 await caso('duas fotos: juntam sozinhas, um valor vale para as duas, 3D e salvar', async () => {
   await semRedes();
@@ -343,14 +344,16 @@ await caso('duas fotos: juntam sozinhas, um valor vale para as duas, 3D e salvar
   await primeira(p);
   await outra(p, gerarManchada);
   await juntas(p);
-  assert.match(await guia(p), /Vale para as duas/);
-  await p.getByRole('button', { name: 'Foto 2' }).click();
+  await p.getByRole('button', { name: '3D', exact: true }).click();
+  assert.match(await guia(p), /Vale para todas/);
+  await p.getByRole('button', { name: 'Fotos', exact: true }).click();
+  await verFoto(p, 2);
   await tocar(p, [(PORTAO[0][0] + PORTAO[1][0]) / 2, (PORTAO[0][1] + PORTAO[1][1]) / 2]);
   await p.getByLabel('Valor real (m)').fill('2,5');
   await p.getByRole('button', { name: 'Usar esta medida' }).click();
   const total = await leitura(p);
   assert.match(total, /^Total: 16,[2-7]\sm²/); // o mesmo piso não conta duas vezes
-  await p.getByRole('button', { name: 'Foto 1' }).click();
+  await verFoto(p, 1);
   assert.equal(await leitura(p), total);
   await tocar(p, centroDe(CALCADA));
   await p.getByLabel('Contar e salvar esta área').uncheck();
@@ -419,6 +422,56 @@ await caso('dedo: a folha aberta pelo toque continua aberta, na foto, no 3D e na
   await p.context().close();
 });
 
+await caso('várias fotos de uma vez: junta sozinho, avisa a que não encaixou, e tirar qualquer uma mantém as outras', async () => {
+  await semRedes();
+  const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
+  await p.getByRole('button', { name: 'Medir por foto' }).tap();
+  const arquivos = [await gerarGaragem(p), await gerarManchada(p), await gerarManchada(p), { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('nada') }, await gerarManchada(p)];
+  const [e] = await Promise.all([p.waitForEvent('filechooser'), p.getByRole('button', { name: 'Escolher da galeria' }).tap()]);
+  assert.equal(e.isMultiple(), true);
+  await e.setFiles(arquivos);
+  await p.waitForSelector('.guia b:has-text("Reconhecendo a foto 2 de 4")', { timeout: 40000 });
+  await foto(p, 'varias-lendo-360');
+  // a primeira é a lisa, que não combina com nenhuma: as outras se juntam sem ela
+  await p.waitForSelector('#torrada:has-text("3 de 4 fotos juntas")', { timeout: 40000 });
+  const fotos = p.locator('.tira button');
+  assert.equal(await fotos.count(), 4);
+  assert.match(await fotos.first().getAttribute('aria-label'), /ficou de fora/);
+  assert.equal(await p.locator('.tira .fora').count(), 1);
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360);
+  await foto(p, 'varias-360');
+  await tocar(p, [(PORTAO[0][0] + PORTAO[1][0]) / 2, (PORTAO[0][1] + PORTAO[1][1]) / 2]);
+  await p.getByLabel('Valor real (m)').fill('2,5');
+  await p.getByRole('button', { name: 'Usar esta medida' }).tap();
+  const total = await leitura(p);
+  assert.match(total, /^Total: 16,[2-7]\sm²/, 'o mesmo piso em três fotos conta uma vez');
+  await verFoto(p, 4);
+  assert.equal(await leitura(p), total, 'o valor vale em todas');
+  // tirar a que segurava o desenho comum não desmancha as outras
+  const tirar = async (i) => {
+    await verFoto(p, i);
+    if (await p.getByRole('button', { name: 'Remover foto' }).isVisible()) { await p.getByRole('button', { name: 'Remover foto' }).tap(); return; }
+    await p.getByRole('button', { name: 'Mais opções' }).tap();
+    await p.getByRole('button', { name: 'Remover esta foto' }).tap();
+    await p.locator('#folha').getByRole('button', { name: 'Remover foto' }).tap();
+  };
+  await tirar(1);
+  await p.waitForFunction(() => document.querySelectorAll('.tira button').length === 3);
+  assert.equal(await p.locator('.tira .fora').count(), 0);
+  await verFoto(p, 3);
+  await tocar(p, chao(4.5, 5, 1.1));
+  await p.getByLabel('Valor real (m)').fill('2,2');
+  await p.getByRole('button', { name: 'Usar esta medida' }).tap();
+  await tirar(1); // leva embora o 2,5; o 2,2 da outra foto continua valendo
+  await p.waitForFunction(() => document.querySelectorAll('.tira button').length === 2);
+  assert.match(await leitura(p), /^Total: 1[567],\d\sm²/);
+  await p.getByRole('button', { name: 'Salvar' }).tap();
+  await p.waitForSelector('.prancha a >> nth=1');
+  assert.equal((await banco(p)).ambientes.length, 2);
+  assert.deepEqual(p.erros, []);
+  await p.context().close();
+});
+
 await caso('camadas: esconder tira da foto e do 3D, não recebe toque e não muda a conta', async () => {
   await semRedes();
   const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
@@ -474,22 +527,25 @@ await caso('duas fotos: sem marcas para encaixar, a pessoa mostra dois pontos; d
   const p = await abrir(b, s.url, { viewport: { width: 360, height: 640 } });
   await primeira(p);
   await outra(p, gerarGaragem);
-  await p.waitForSelector('.guia b:has-text("Ponto 1 de 2")', { timeout: 40000 });
+  await p.waitForSelector('.guia b:has-text("Esta foto não encaixou")', { timeout: 40000 });
+  await foto(p, 'duas-fora-360');
+  await p.getByRole('button', { name: 'Mostrar pontos' }).click();
   await foto(p, 'duas-ponto-360');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), 360);
   const seguir = p.getByRole('button', { name: 'Próximo' });
   assert.equal(await seguir.getAttribute('aria-disabled'), 'true');
   for (const ponto of [chao(1.5, 1.5), chao(4.2, 4)]) for (const qual of [1, 2]) {
-    await p.waitForSelector(`.fotos button[aria-pressed="true"]:has-text("Foto ${qual}")`);
+    await p.waitForSelector(`.guia b:has-text("${qual === 1 ? 'Ponto' : 'na outra foto'}")`);
     await tocar(p, ponto);
     await seguir.click();
   }
   await juntas(p);
+  await verFoto(p, 2);
   await p.getByRole('button', { name: 'Mais opções' }).click();
-  await p.getByRole('button', { name: 'Remover 2ª foto' }).click();
+  await p.getByRole('button', { name: 'Remover esta foto' }).click();
   await p.locator('#folha').getByRole('button', { name: 'Remover foto' }).click();
   await pronto(p);
-  assert.equal(await p.getByRole('button', { name: '2ª foto' }).count(), 1);
+  assert.equal(await p.locator('.tira').isVisible(), false, 'sozinha de novo');
   assert.deepEqual(p.erros, []);
   await p.context().close();
 });

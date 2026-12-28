@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { agrupar, calcular } from '../../app/conjunto.js';
+import { IGUAL } from '../../nucleo/juntar.js';
 import { recortes } from '../../nucleo/endireitar.js';
 import { paraCSV } from '../../nucleo/exportar.js';
 import { resumo } from '../../nucleo/geometria.js';
@@ -34,8 +35,8 @@ function trabalho(planta) {
   }
   const r = { tipo: 'piso', pontos: L.map(([x, y]) => naFoto(x, y)) };
   const lf = Math.log(FOTO.foco / FOTO.altura);
-  const f = { foto: { width: FOTO.largura, height: FOTO.altura }, focal35: null, regioes: [r], vaos: [], verde, k, largura, altura, t: [inc, giro, RUMO, lf] };
-  const t = { fotos: [f], junta: null, grupos: [] };
+  const f = { foto: { width: FOTO.largura, height: FOTO.altura }, focal35: null, regioes: [r], vaos: [], verde, k, largura, altura, t: [inc, giro, RUMO, lf], T: IGUAL };
+  const t = { fotos: [f], grupos: [] };
   f.vaos = [{ tipo: 'piso', regiao: r, a: naFoto(0.4, 1.2), b: naFoto(1.5, 1.2), base: null, valor: 1.1 }, { tipo: 'altura', a: naFoto(1.5, 5), b: naFoto(1.5, 5, 2.2), base: null, valor: 2.2 }];
   t.grupos = [];
   agrupar(t);

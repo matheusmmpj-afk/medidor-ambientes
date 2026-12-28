@@ -94,7 +94,7 @@ export function assentarAviso() {
   for (const e of $('.tela')?.children ?? []) vigia.observe(e);
 }
 const vigia = new ResizeObserver(() => {
-  const rodape = $('.tela>:is(.painel-base,.ferr,.pe,.pe-inicio,.fita,.abas):not([hidden])');
+  const rodape = $('.tela>:is(.tira,.painel-base,.ferr,.pe,.pe-inicio,.fita,.abas):not([hidden])');
   const alto = rodape ? innerHeight - rodape.getBoundingClientRect().top : 0;
   $('#torrada').style.setProperty('--acima', `${Math.min(innerHeight / 2, Math.max(0, alto))}px`);
 });
