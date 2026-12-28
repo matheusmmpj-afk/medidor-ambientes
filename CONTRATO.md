@@ -73,7 +73,7 @@ proporMedidas(classificar(lerFoto({ w, h, mascaras, prof, focal35 })))
 //        vaos: [{ tipo: 'altura' | 'piso' | 'parede', a, b, regiao, base? }] }, em pixels da malha w x h
 // app/ia/leitor.js roda num trabalhador. Mudou um arquivo de ia/? Troque o número de CACHE nele.
 
-// nucleo/juntar.js — duas fotos do mesmo lugar
+// nucleo/juntar.js — fotos do mesmo lugar, encaixadas aos pares num desenho comum
 juntar(a, b, pontos?) // -> { a, b, T, pares, erro, nota } ou null; T leva o piso da foto b para o da foto a
 camera(t, { largura, altura }) // -> { foto, piso, parede, projetar }, em alturas de câmera
 agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno só
@@ -81,7 +81,7 @@ agruparPisos(lista); somarPiso(partes) // o mesmo piso nas duas vira um contorno
 // nucleo/endireitar.js — do contorno serrilhado ao desenho limpo, em metros
 completar(pontos, olho, borda, outros); recortes(pontos); endireitar(pontos); encostar(contornos); apoiar(paredes, contornos)
 
-// app/leitura.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
+// app/leitura.js, app/fila.js, app/conjunto.js e app/relevo.js: ler e encaixar fotos; grupos e contas; vista 3D
 // app/base.js: somar1(valores), total das áreas já arredondadas a 1 casa, só para mostrar; app/exemplo.js: a casa inventada do início
 
 // nucleo/vista.js — piso a partir de medidas soltas na foto
